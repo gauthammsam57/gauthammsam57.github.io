@@ -200,6 +200,7 @@ export const cv = {
     {
       "title": "Community",
       "items": [
+        "ROSCon India 2026, Bengaluru.",
         "ROSCon India 2025, Pune."
       ]
     },
