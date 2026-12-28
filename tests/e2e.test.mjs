@@ -407,6 +407,54 @@ test('the desk: the monitor is a browser with two tabs that stay on the same rob
   await page.close();
 });
 
+test('the desk: the red dot on the monitor closes it, as Back does, and is big enough for a finger on a phone', async (t) => {
+  if (skip(t)) return;
+  const { page, errors } = await openDesk(DEV);
+  await page.click('#dock button[data-open="monitor"]');
+  await shown(page, '#screen');
+  await page.waitForFunction(() => document.querySelector('#screen .display').style.transform.startsWith('translate('), { timeout: 10000 });
+  // the red dot is a real button with the same words as Back; yellow and green are only drawn
+  const red = await page.$eval('#screen-close', (b) => ({ tag: b.tagName, label: b.getAttribute('aria-label') }));
+  assert.deepEqual(red, { tag: 'BUTTON', label: data.desk.monitor.back });
+  assert.deepEqual(await page.$$eval('.dots i', (d) => d.map((x) => x.getAttribute('aria-hidden'))), ['true', 'true']);
+  // a × shows on it under the pointer, as on a Mac
+  const glyph = () => page.$eval('#screen-close', (b) => getComputedStyle(b, '::after').opacity);
+  assert.equal(await glyph(), '0');
+  await page.hover('#screen-close');
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('screen-close'), '::after').opacity === '1', { timeout: 2000 });
+  // a click a little off the dot still closes it, but a click on the yellow does not
+  const near = await page.$eval('#screen-close', (b) => { const r = b.getBoundingClientRect(), y = document.querySelector('.dots i').getBoundingClientRect();
+    return { off: document.elementFromPoint(r.left - 5, r.top + r.height / 2)?.id, yellow: document.elementFromPoint(y.left + y.width / 2, y.top + y.height / 2)?.id }; });
+  assert.equal(near.off, 'screen-close', 'the red dot is too small a place to click');
+  assert.notEqual(near.yellow, 'screen-close', 'a click on the yellow dot would close the monitor');
+  await page.click('#screen-close');
+  await page.waitForFunction(() => document.getElementById('screen').hidden, { timeout: 8000 });
+  assert.equal((await deskState(page)).open, '');
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  // a phone: the red dot alone, a finger's width to tap, and the tabs on one row with Back as its arrow
+  const phone = await openDesk(DEV, { w: 390, h: 844, touch: true });
+  await phone.page.click('#dock button[data-open="monitor"]');
+  await shown(phone.page, '#screen');
+  const p = await phone.page.$eval('#screen-close', (b) => {
+    const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, top = document.querySelector('.screen-top');
+    const hit = (dx, dy) => document.elementFromPoint(cx + dx, cy + dy)?.id === 'screen-close';
+    return { reach: [hit(-Math.min(20, cx - 1), 0), hit(20, 0), hit(0, 20), hit(0, -Math.min(20, cy - 1))], dots: [...document.querySelectorAll('.dots i')].map((d) => getComputedStyle(d).display),
+      fits: top.scrollWidth <= top.clientWidth + 1, back: document.getElementById('screen-back').getBoundingClientRect().height,
+      backName: document.getElementById('screen-back').textContent.trim(), cx, cy };
+  });
+  assert.deepEqual(p.reach, [true, true, true, true], 'the red dot is smaller than a finger on a phone');
+  assert.deepEqual(p.dots, ['none', 'none']);
+  assert.ok(p.fits, 'the tabs and Back do not fit on one row on a phone');
+  assert.ok(p.back < 44, `Back is squeezed onto several lines on a phone (${p.back}px tall)`);
+  assert.ok(p.backName.includes(data.desk.monitor.back), 'Back lost its words for screen readers on a phone');
+  await phone.page.touchscreen.tap(p.cx - 16, p.cy);
+  await phone.page.waitForFunction(() => document.getElementById('screen').hidden, { timeout: 8000 });
+  assert.deepEqual(phone.errors, []);
+  await phone.page.close();
+});
+
 test('the desk: the Live map tab shows the robot in the room, large, and only when picked', async (t) => {
   if (skip(t)) return;
   let { page, errors } = await openDesk(DEV);

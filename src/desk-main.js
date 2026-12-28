@@ -338,6 +338,7 @@ $$('.screen-nav a', screen).forEach((a) => a.addEventListener('click', (ev) => {
   scroller.scrollTop = t.offsetTop - scroller.offsetTop;
 }));
 $('#screen-back').addEventListener('click', () => open(null));
+$('#screen-close').addEventListener('click', () => open(null)); // the red dot: the same as Back
 $$('[data-goto]', screen).forEach((b) => b.addEventListener('click', () => open(b.dataset.goto)));
 // a click on the room around the monitor takes you back to the desk
 let leftMonitorAt = 0;

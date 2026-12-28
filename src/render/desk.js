@@ -148,11 +148,11 @@ ${desk.small.items.map((x) => `<p data-small-caption="${esc(x.id)}" hidden><b>${
   const screen = `
    <div class="display">
     <header class="screen-top" role="tablist" aria-label="Browser tabs">
-      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="dots"><button type="button" id="screen-close" aria-label="${esc(desk.monitor.back)}" title="${esc(desk.monitor.back)}"></button><i aria-hidden="true"></i><i aria-hidden="true"></i></span>
       <button class="btab" role="tab" data-tab="walk" aria-selected="true">${esc(desk.monitor.tabs.walk)}</button>
       <button class="btab" role="tab" data-tab="detail" aria-selected="false">${esc(desk.monitor.tabs.detail)}</button>
       <button class="btab" role="tab" data-tab="map" aria-selected="false" hidden>${esc(desk.monitor.tabs.map)}</button>
-      <button class="btn" id="screen-back"><span aria-hidden="true">←</span> ${esc(desk.monitor.back)}</button>
+      <button class="btn" id="screen-back"><span aria-hidden="true">←</span> <span class="back-words">${esc(desk.monitor.back)}</span></button>
     </header>
     <div class="address"><p class="screen-path"><b>${esc(desk.monitor.site)}</b> <span id="screen-path"></span></p><p class="screen-lead">${esc(desk.monitor.lead)}</p></div>
     <div class="pane" id="tab-walk"><iframe title="${esc(desk.monitor.tabs.walk)}" data-src="./monitor/walk.html?embed=1"></iframe><div class="loader" role="status"><span class="loader-text">${esc(desk.monitor.loading)}</span><span class="loader-bar"><i></i></span></div></div>
