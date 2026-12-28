@@ -229,7 +229,7 @@ export const desk = {
         'and he will make your paths straight.',
       ],
     },
-    link: { ref: 'Deuteronomy 28:10', href: 'https://biblehub.com/deuteronomy/28-10.htm' },
+    link: { ref: 'Deuteronomy 28:10', href: 'https://www.biblegateway.com/passage/?search=Deuteronomy%2028&version=NIV#:~:text=10%C2%A0Then%20all%20the%20peoples%20on%20earth%20will%20see%20that%20you%20are%20called%20by%20the%20name%20of%20the%20Lord%2C%20and%20they%20will%20fear%20you.' },
   },
 
   time: {
