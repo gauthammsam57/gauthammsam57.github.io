@@ -215,11 +215,12 @@ export const desk = {
     note: 'More sheets to come.',
   },
 
-  // Just a note on the monitor. Proverbs is written on it, small. Deuteronomy is a link only.
+  // Just a note on the monitor. Proverbs is written on it, small, and links to the chapter. Deuteronomy is a link only.
   note: {
     verse: {
       ref: 'Proverbs 3:5–6',
       version: 'NIV',
+      href: 'https://www.biblegateway.com/passage/?search=Proverbs%203&version=NIV#:~:text=5%C2%A0,%5Ba%5D',
       // The text as Gautham gave it (15 Nov 2026). The translation is named beside it,
       // which its publisher asks for.
       lines: [

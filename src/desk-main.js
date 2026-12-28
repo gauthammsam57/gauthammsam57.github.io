@@ -11,7 +11,7 @@ const info = JSON.parse($('#desk-data').textContent || '{}');
 
 const surface = $('#surface'), surfaceBody = $('.surface-body', surface), screen = $('#screen'), dock = $('#dock'), tip = $('#tip'), caption = $('#caption');
 const SURFACES = ['whiteboard', 'notebook', 'bin'];
-const names = { lamp: 'The lamp', chair: 'Sit down', monitor: 'The second monitor', whiteboard: 'The whiteboard', notebook: 'The notebook', bin: 'The bin', 'photo-then': '2020', 'photo-now': 'Now', note: info.link ? info.link.ref + ' ↗' : '' };
+const names = { lamp: 'The lamp', chair: 'Sit down', monitor: 'The second monitor', whiteboard: 'The whiteboard', notebook: 'The notebook', bin: 'The bin', 'photo-then': '2020', 'photo-now': 'Now', note: info.link ? info.link.ref + ' ↗' : '', 'note-verse': info.verse && info.verse.href ? info.verse.ref + ' ↗' : '' };
 const places = (info.outside && info.outside.places) || [];
 const drawers = info.drawers || [];
 if (info.clock && info.clock.hint) names.clock = info.clock.hint;
@@ -380,6 +380,7 @@ window.addEventListener('pageshow', (ev) => {
 function open(id, { work = null, tab = null } = {}) {
   if (id === 'lamp') { if (room) document.body.dataset.lamp = room.toggleLamp() ? 'on' : 'off'; return; }
   if (id === 'note') { if (info.link) window.open(info.link.href, '_blank', 'noopener'); return; }
+  if (id === 'note-verse') { if (info.verse && info.verse.href) window.open(info.verse.href, '_blank', 'noopener'); return; }
   if (id === 'photo-then' || id === 'photo-now') { ui.open = 'photos'; hideSurface(); hideScreen(); if (room) { room.focus('room'); room.setBusy(false); } setTime(id === 'photo-then' ? 'then' : 'now'); return; }
   if (id === 'photos') { ui.open = 'photos'; hideSurface(); hideScreen(); if (room) { room.focus('room'); room.setBusy(false); } setTime(ui.time === 'now' ? 'then' : 'now'); return; }
   if (id && id.startsWith('drawer:')) {

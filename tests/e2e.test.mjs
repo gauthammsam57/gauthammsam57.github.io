@@ -651,8 +651,8 @@ test('the desk: things in the room can be clicked', async (t) => {
     const label = await page.$eval('#tip', (e) => (e.hidden ? '' : e.textContent));
     if (label && !found[label]) found[label] = [1440 * fx, 900 * fy];
   }
-  // the note's last line, the Deuteronomy link, is the only part of the note with a label, and it is too small
-  // for the sweep above: look for it closely, around where it is on the screen; the Proverbs lines above it have none
+  // the note's last line, the Deuteronomy link, is too small for the sweep above: look for it closely, around
+  // where it is on the screen; the Proverbs lines above it are their own link, to the chapter
   const link = data.desk.note.link.ref + ' ↗';
   for (let y = 520; y <= 580 && !found[link]; y += 4) for (let x = 770; x <= 880 && !found[link]; x += 6) {
     await page.mouse.move(x, y);
@@ -662,7 +662,7 @@ test('the desk: things in the room can be clicked', async (t) => {
   if (found[link]) {
     await page.mouse.move(found[link][0], found[link][1] - 35);
     await sleep(60);
-    assert.equal(await page.$eval('#tip', (e) => (e.hidden ? '' : e.textContent)), '', 'the Proverbs lines on the note have a label');
+    assert.equal(await page.$eval('#tip', (e) => (e.hidden ? '' : e.textContent)), data.desk.note.verse.ref + ' ↗', 'the Proverbs lines on the note are not their own link');
   }
   for (const want of ['The second monitor', 'Sit down', 'The whiteboard', 'The notebook', 'The bin', '2020', link]) assert.ok(found[want], '"' + want + '" cannot be found with the pointer');
   // the lamp is on to begin with; a click switches it off, another switches it back on

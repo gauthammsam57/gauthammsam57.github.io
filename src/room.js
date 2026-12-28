@@ -470,7 +470,8 @@ export function createRoom(canvas, { onPick, onHover, onZoom, onClock, reduced =
   const note = at(new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.28), new THREE.MeshBasicMaterial({ map: notePic.tex })), MX + 0.5, 0.965, -0.272); // hanging from the bottom edge of the screen, low enough to be seen when leaning over the desk
   note.rotation.z = 0.05;
   desk.add(note);
-  hit('note', 0.2, 0.05, 0.1, MX + 0.5055, 0.854, -0.24); // only its last line, the Deuteronomy link; Proverbs is only to be read
+  hit('note-verse', 0.28, 0.17, 0.1, MX + 0.4985, 0.994, -0.24); // the Proverbs lines and their reference: a link to the chapter
+  hit('note', 0.2, 0.05, 0.1, MX + 0.5055, 0.854, -0.24); // its last line, the Deuteronomy link
 
   // the second monitor, on an arm that swings towards the second chair
   const swing = new THREE.Group();
