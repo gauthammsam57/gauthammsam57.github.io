@@ -139,7 +139,7 @@ ${desk.small.items.map((x) => `<p data-small-caption="${esc(x.id)}" hidden><b>${
 
   // ----- the note, for where there is no room to pin it in (no 3D)
   const n = desk.note;
-  const note = `<blockquote class="verse">${n.verse.lines.map((l) => `<span>${esc(l)}</span>`).join('')}<cite>${esc(n.verse.ref)} · ${esc(n.verse.version)}</cite></blockquote>
+  const note = `<blockquote class="verse">${n.verse.lines.map((l) => `<span>${esc(l)}</span>`).join('')}<cite><a href="${esc(n.verse.href)}" target="_blank" rel="noopener">${esc(n.verse.ref)} · ${esc(n.verse.version)}</a></cite></blockquote>
     <a class="verse-link" href="${esc(n.link.href)}" target="_blank" rel="noopener">${esc(n.link.ref)} <span aria-hidden="true">→</span></a>`;
 
   // ----- the second monitor: a computer inside the room

@@ -87,7 +87,7 @@ export function validate({ profile, scenes, journey, off, thanks, contact, cv, a
     need(wb.hint.length === 3 && wb.hint.every(str), 'desk: the whiteboard hint needs its click word, tap word and the rest');
     need(wb.then.length > 0 && wb.then.length <= 4 && wb.then.every((x) => str(x.text)), 'desk: the 2020 board needs one to four short lines');
     need(desk.bin.sheets.every((s) => str(s.title) && s.body.every(str)), 'desk: a sheet in the bin is empty');
-    need(str(desk.note.verse.ref) && str(desk.note.verse.version) && desk.note.verse.lines.length > 0 && desk.note.verse.lines.every(str), 'desk: the verse on the note needs its reference, its translation and its lines');
+    need(str(desk.note.verse.ref) && str(desk.note.verse.version) && desk.note.verse.lines.length > 0 && desk.note.verse.lines.every(str) && /^https:\/\//.test(desk.note.verse.href), 'desk: the verse on the note needs its reference, its translation, its lines and an https address');
     need(str(desk.note.link.ref) && /^https:\/\//.test(desk.note.link.href), 'desk: the link on the note needs a name and an https address');
     const nbPages = new Set(desk.notebook.pages.map((x) => x.id));
     need(desk.drawers.length > 0 && desk.drawers.length <= 4 && new Set(desk.drawers.map((x) => x.id)).size === desk.drawers.length && desk.drawers.every((x) => /^[a-z]+$/.test(x.id) && str(x.label)), 'desk: a drawer has no id or label, two share an id, or there are more than four');
