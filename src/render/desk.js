@@ -53,7 +53,41 @@ export function renderDesk(data, { dev = false } = {}) {
   // Quiet on purpose: who he is and how to look around.
   const hero = `
     <p class="who">${esc(profile.role)} <i>·</i> ${esc(profile.place)}</p>
-    <p class="hint">${esc(desk.hint)}</p>`;
+    <p class="hint">${esc(desk.hint)} <button type="button" class="tour-again" data-tour="go">${esc(desk.tour.again)}</button></p>`;
+
+  // The welcome, over the room on a first visit: who he is, what the page is, and three ways on.
+  // It is in the page as built, so it is there before any script; a line in the page's <head> decides,
+  // before the first paint, whether this visit sees it (html.welcoming).
+  const wl = desk.welcome;
+  const welcome = `
+  <section id="welcome" aria-labelledby="welcome-hello">
+    <div class="welcome-pic" aria-hidden="true"><img alt="" decoding="async" /></div>
+    <div class="welcome-top"><span class="brand">${esc(profile.name)}</span></div>
+    <div class="welcome-mid">
+      <p class="welcome-hello" id="welcome-hello">${esc(wl.hello)}</p>
+      <p class="welcome-who">${esc(profile.role)} <i>·</i> ${esc(profile.place)}</p>
+      <p class="welcome-line">${esc(wl.line)}</p>
+      <div class="welcome-ways">
+        <button type="button" class="btn primary" data-welcome="guide" data-waiting="${esc(wl.waiting)}">${esc(wl.guide)}</button>
+        <button type="button" class="btn" data-welcome="self">${esc(wl.self)}</button>
+        <a class="btn welcome-cv" href="./cv.html">${esc(wl.cv)} <i aria-hidden="true">→</i></a>
+      </div>
+      <p class="welcome-loading" aria-hidden="true">${esc(wl.loading)}<i></i></p>${draftChip(wl.draft, dev)}
+    </div>
+  </section>`;
+
+  // "Show me around": one line under each stop
+  const tr = desk.tour;
+  const tour = `
+  <section id="tour" aria-label="${esc(tr.again)}" hidden>
+    <ol class="tour-lines" aria-live="polite">${tr.stops.map((s, i) => `<li data-stop="${i}" data-show="${esc(s.show)}"${s.page ? ` data-page="${esc(s.page)}"` : ''} hidden><span class="tour-said">${esc(s.line)}</span>${draftChip(s.draft, dev)}</li>`).join('')}</ol>
+    <div class="tour-ctl">
+      <button type="button" class="btn" data-tour="back"><span aria-hidden="true">←</span> ${esc(tr.back)}</button>
+      <span class="tour-dots" aria-hidden="true">${tr.stops.map(() => '<i></i>').join('')}</span>
+      <button type="button" class="btn go" data-tour="next" data-next="${esc(tr.next)} →" data-done="${esc(tr.done)}">${esc(tr.next)} →</button>
+    </div>
+    <button type="button" class="tour-leave" data-tour="leave" aria-label="${esc(tr.leave)}" title="${esc(tr.leave)}">×</button>
+  </section>`;
 
   const dock = desk.objects.map((o) => `<button data-open="${esc(o.id)}"><b>${esc(o.label)}</b>${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</button>`).join('');
 
@@ -152,7 +186,7 @@ ${desk.small.items.map((x) => `<p data-small-caption="${esc(x.id)}" hidden><b>${
       <button class="btab" role="tab" data-tab="walk" aria-selected="true">${esc(desk.monitor.tabs.walk)}</button>
       <button class="btab" role="tab" data-tab="detail" aria-selected="false">${esc(desk.monitor.tabs.detail)}</button>
       <button class="btab" role="tab" data-tab="map" aria-selected="false" hidden>${esc(desk.monitor.tabs.map)}</button>
-      <button class="btn" id="screen-back"><span aria-hidden="true">←</span> ${esc(desk.monitor.back)}</button>
+      <button class="btn" id="screen-back" aria-label="${esc(desk.monitor.back)}" title="${esc(desk.monitor.back)}"><span aria-hidden="true">←</span><span class="long" aria-hidden="true"> ${esc(desk.monitor.back)}</span></button>
     </header>
     <div class="address"><p class="screen-path"><b>${esc(desk.monitor.site)}</b> <span id="screen-path"></span></p><p class="screen-lead">${esc(desk.monitor.lead)}</p></div>
     <div class="pane" id="tab-walk"><iframe title="${esc(desk.monitor.tabs.walk)}" data-src="./monitor/walk.html?embed=1"></iframe><div class="loader" role="status"><span class="loader-text">${esc(desk.monitor.loading)}</span><span class="loader-bar"><i></i></span></div></div>
@@ -177,7 +211,7 @@ ${desk.small.items.map((x) => `<p data-small-caption="${esc(x.id)}" hidden><b>${
   const clock = `<p id="clock-note" aria-live="polite" hidden><b data-clock-time></b> ${esc(desk.clock.zone)} <span>· ${esc(desk.clock.set)}</span> <button type="button" class="btn" data-clock-reset>${esc(desk.clock.reset)}</button></p>`;
 
   // ----- only while previewing, and hidden until D is pressed (or ?debug): the time of day, the wall colour, frames per second
-  const devtools = dev ? `<label id="time-test">Time of day (${esc(desk.clock.zone)}) <input type="range" min="0" max="24" step="0.25" value="12" /> <output>live</output> <button type="button">live</button> <button type="button" id="walls-test" title="Try the other wall colour">walls: light</button> <span id="fps" title="frames per second on this page">-- fps</span></label>` : '';
+  const devtools = dev ? `<label id="time-test">Time of day (${esc(desk.clock.zone)}) <input type="range" min="0" max="24" step="0.25" value="12" /> <output>live</output> <button type="button">live</button> <button type="button" id="walls-test" title="Try the other wall colour">walls: light</button> <button type="button" id="welcome-test" title="See the welcome again, as on a first visit">replay first visit</button> <span id="fps" title="frames per second on this page">-- fps</span></label>` : '';
 
   // what the room itself needs to draw: no wording beyond what is already on the page
   const roomData = {
@@ -203,5 +237,5 @@ ${desk.small.items.map((x) => `<p data-small-caption="${esc(x.id)}" hidden><b>${
     `<meta property="og:image:alt" content="${esc(`A desk in a room: two monitors, a whiteboard, a shelf of small robots, and a window.`)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join('\n  ');
-  return { hero, dock, surfaces: whiteboard + notebook + bin, captions, note, screen, clock, devtools, roomData, social };
+  return { hero, welcome, dock, tour, surfaces: whiteboard + notebook + bin, captions, note, screen, clock, devtools, roomData, social };
 }

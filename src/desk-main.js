@@ -378,6 +378,12 @@ window.addEventListener('pageshow', (ev) => {
 
 // ----- opening and closing things
 function open(id, { work = null, tab = null } = {}) {
+  // the visitor doing something of their own: the tour gives way. But a click on the stop's own thing is part
+  // of it: on the lit thing, it takes them in (as Next does); inside it, once open, it is theirs to use.
+  if (!tourDriving && tourAt >= 0) {
+    if (!tourThing(id)) endTour();
+    else if (!tourIn && GOES_IN.includes(document.body.dataset.stop)) { if (beat) beat.run(); if (saying) saying.finish(); goIn(); return; }
+  }
   if (id === 'lamp') { if (room) document.body.dataset.lamp = room.toggleLamp() ? 'on' : 'off'; return; }
   if (id === 'note') { if (info.link) window.open(info.link.href, '_blank', 'noopener'); return; }
   if (id === 'photo-then' || id === 'photo-now') { ui.open = 'photos'; hideSurface(); hideScreen(); if (room) { room.focus('room'); room.setBusy(false); } setTime(id === 'photo-then' ? 'then' : 'now'); return; }
@@ -431,6 +437,321 @@ dock.addEventListener('click', (ev) => { const b = ev.target.closest('button'); 
 $('.close', surface).addEventListener('click', () => open(null));
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui.open) open(null); });
 caption.addEventListener('click', (ev) => { if (ev.target.closest('[data-place-next]')) open('outside'); else if (ev.target.closest('[data-place-back], [data-small-back]')) open(null); });
+
+// ----- "Show me around": the room shown one stop at a time, with a line under each. Started from the
+// welcome or from the hint line, never forced. The visitor moves it on with Next and Back (or the arrow
+// keys), never a timer. At each stop the room goes dark but for a soft light on the thing, and the line
+// comes in, a word at a time, in the dark beside it; where the stop opens something, the camera then goes
+// in, the dark lifts and the line moves down to sit over Back and Next. Next
+// glows once the line is all there. Clicks inside what is open are part of the walk round; anything else
+// the visitor does of their own (a click in the room, Esc, a button) ends it, and leaves them where they
+// are. The hint line keeps a way back to it.
+const tourBox = $('#tour');
+const stops = tourBox ? $$('.tour-lines li', tourBox) : [];
+let tourAt = -1, tourDriving = false;
+// what the tour itself opens is not the visitor's doing (see open)
+function drive(fn) { tourDriving = true; try { fn(); } finally { tourDriving = false; } }
+// what the light falls on at each stop (the click map's names), and the stops that then go in and open it
+const LIGHT = {
+  room: ['lamp', 'notebook', 'board', 'gears', 'monitor'], whiteboard: ['whiteboard'], monitor: ['monitor', 'chair'],
+  notebook: ['notebook'], bin: ['bin'], then: ['photo-then'], now: ['photo-now'], outside: ['window', 'outside'], drawers: ['drawer:cv', 'drawer:hello'],
+};
+const GOES_IN = ['whiteboard', 'monitor', 'notebook', 'bin', 'outside'];
+const dark = document.createElement('div');
+dark.id = 'tour-dark';
+dark.setAttribute('aria-hidden', 'true');
+document.body.append(dark);
+// the box round some things, in page pixels: from the room once its camera arrives, or from the still's map
+function spotOf(ids, view) {
+  if (room) return room.spot(ids, view);
+  const { map, grid, pic } = still;
+  if (!map) return null;
+  let i0 = Infinity, j0 = Infinity, i1 = -Infinity, j1 = -Infinity;
+  grid.forEach((row, j) => row.forEach((id, i) => { if (ids.includes(id)) { i0 = Math.min(i0, i); i1 = Math.max(i1, i + 1); j0 = Math.min(j0, j); j1 = Math.max(j1, j + 1); } }));
+  if (!(i1 > i0)) return null;
+  const r = pic.getBoundingClientRect(), cw = r.width / map.cols, ch = r.height / map.rows;
+  return { x: r.left + ((i0 + i1) / 2) * cw, y: r.top + ((j0 + j1) / 2) * ch, w: (i1 - i0) * cw, h: (j1 - j0) * ch };
+}
+let lightOn = null, lightBox = null; // [ids, view] while the room is dark; and where the light is, and how big
+function light(ids, view) {
+  lightOn = ids ? [ids, view] : null;
+  document.body.classList.toggle('tour-lit', !!ids);
+  if (!ids) { lightBox = null; placeLine(); return; }
+  const b = spotOf(ids, view);
+  lightBox = b ? { x: b.x, y: b.y, rx: b.w * 0.75 + 70, ry: b.h * 0.75 + 70 } : null;
+  if (!b) { dark.style.setProperty('--lw', '0px'); placeLine(); return; } // nothing to light: just dark
+  // an ellipse a little bigger than the thing, so it sits in the light with room to spare
+  dark.style.setProperty('--lx', b.x.toFixed(0) + 'px'); dark.style.setProperty('--ly', b.y.toFixed(0) + 'px');
+  dark.style.setProperty('--lw', lightBox.rx.toFixed(0) + 'px'); dark.style.setProperty('--lh', lightBox.ry.toFixed(0) + 'px');
+  placeLine();
+}
+window.addEventListener('resize', () => { if (lightOn) light(...lightOn); });
+// the line comes in a word at a time, quickly (the whole of it in about half a second); finish() puts it
+// all there at once
+const SAY_MS = 500, WORD_MS = 260;
+let saying = null;
+function sayLine(li, done) {
+  if (saying) saying.stop();
+  const said = $('.tour-said', li);
+  if (!said.dataset.split) { // each word its own span once, so it can come in on its own
+    const words = said.textContent.trim().split(/\s+/);
+    said.textContent = '';
+    words.forEach((w, k) => { if (k) said.append(' '); const sp = document.createElement('span'); sp.textContent = w; said.append(sp); });
+    said.dataset.split = '1';
+  }
+  const words = $$('span', said), step = Math.min(70, SAY_MS / Math.max(1, words.length));
+  let timer = 0;
+  const t = {
+    stop() { clearTimeout(timer); said.classList.remove('saying'); if (saying === t) saying = null; },
+    finish() { t.stop(); done(); },
+  };
+  saying = t;
+  if (reduced) { t.finish(); return; }
+  words.forEach((sp, k) => { sp.style.animationDelay = (k * step).toFixed(0) + 'ms'; });
+  said.classList.remove('saying'); void said.offsetWidth; // start the words again from nothing
+  said.classList.add('saying');
+  timer = setTimeout(() => t.finish(), (words.length - 1) * step + WORD_MS);
+}
+// Where the line sits: while the room is dark, in the dark beside the light, on whichever side has more
+// room (above or below it on a phone, or where there is no room beside it); once the camera has gone in,
+// back along the bottom, over Back and Next.
+const lines = tourBox ? $('.tour-lines', tourBox) : null;
+let lineAt = '', lineLi = null;
+function placeLine() {
+  if (!lines) return;
+  const b = document.body.classList.contains('tour-lit') && lightBox;
+  const was = lineAt, li = $('li:not([hidden])', lines);
+  // the same line moving (the camera going in): a copy of it where it was, to fly to where it goes
+  const from = li && li === lineLi && was && !reduced ? { box: lines.getBoundingClientRect(), font: parseFloat(getComputedStyle(lines).fontSize), copy: lines.cloneNode(true) } : null;
+  lineLi = li;
+  lines.classList.toggle('beside', !!b);
+  if (!b) { lines.style.left = lines.style.top = lines.style.width = ''; lineAt = 'bottom'; }
+  else {
+    const W = innerWidth, H = innerHeight, top0 = 70, bottom0 = H - (W < 600 ? 96 : 110); // clear of the bar, and of Back and Next
+    const rx = b.rx * (W < 600 ? 0.62 : 0.82), ry = b.ry * 0.62;
+    const right = W - (b.x + rx), left = b.x - rx;
+    let x, y, wd;
+    if (W >= 600 && Math.max(right, left) >= 420) { // beside it, if there is room for a line of a few words
+      wd = Math.min(420, Math.max(left, right) - 80);
+      lines.style.width = wd + 'px';
+      x = right >= left ? Math.min(W - wd - 40, b.x + rx + 28) : Math.max(24, b.x - rx - 28 - wd);
+      y = Math.max(top0, Math.min(bottom0 - lines.offsetHeight, b.y - lines.offsetHeight / 2));
+    } else { // above or below it
+      wd = Math.min(560, W - 56);
+      lines.style.width = wd + 'px';
+      const h = lines.offsetHeight, below = b.y + ry + 20;
+      x = Math.max(20, Math.min(W - wd - 36, b.x - wd / 2));
+      y = below + h < bottom0 ? below : Math.max(top0, b.y - ry - 20 - h);
+    }
+    lines.style.left = x.toFixed(0) + 'px'; lines.style.top = y.toFixed(0) + 'px';
+    lineAt = x.toFixed(0) + ',' + y.toFixed(0);
+  }
+  if (!was || was === lineAt || reduced) return;
+  if (from) flyLine(from); // the same line: it flies there, so the eye can follow it
+  else lines.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); // a new line: a fade, not a jump
+}
+// The line flies from beside the light down to its place over Back and Next, shrinking to its new size on
+// the way (about 0.7 s): a copy of it makes the trip, and the line itself shows as the copy lands.
+function flyLine({ box: a, font, copy }) {
+  const b = lines.getBoundingClientRect(), k = parseFloat(getComputedStyle(lines).fontSize) / font;
+  copy.removeAttribute('aria-live'); copy.setAttribute('aria-hidden', 'true');
+  copy.classList.add('tour-ghost');
+  Object.assign(copy.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', transformOrigin: '50% 50%' });
+  document.body.append(copy);
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+  copy.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.75 }, { transform: `translate(${dx.toFixed(0)}px, ${dy.toFixed(0)}px) scale(${k.toFixed(3)})`, opacity: 0 }], { duration: 700, easing: ease, fill: 'forwards' }).finished.then(() => copy.remove(), () => copy.remove());
+  lines.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 700 });
+}
+let tourIn = false; // at a stop that opens something: whether the camera has gone in yet (Next takes it in)
+// the stop's own thing, as the room or the picture names it: a click on it is part of the walk round
+const tourThing = (id) => tourAt >= 0 && !!id && (id === document.body.dataset.stop || (id === 'chair' && document.body.dataset.stop === 'monitor'));
+// in: the camera goes to it and opens it, the dark lifts, and the line goes down over Back and Next
+function goIn() {
+  const li = stops[tourAt], show = li.dataset.show, nx = $('[data-tour="next"]', tourBox);
+  tourIn = true;
+  nx.classList.remove('ready');
+  light(null);
+  drive(() => {
+    if (show === 'notebook' && li.dataset.page) keep('nb-page', li.dataset.page); // open at the page the stop is about
+    if (show === 'outside') { if (ui.open !== 'outside') open('outside'); return; } // a second open would move to the next place
+    if (ui.open !== show) open(show);
+  });
+  requestAnimationFrame(() => nx.classList.add('ready')); // Next glows again: on to the next stop
+}
+// Out of something opened, on to the next stop, in two beats: first the camera comes back out to the room
+// (and the line that was over Back and Next fades), then the dark comes back and the light crosses to the
+// next thing, with its line. Next, during the first beat, goes straight to the second.
+const OUT_MS = 750;
+let beat = null; // the second beat, while it waits for the camera: { timer, run }
+function showStop(i) {
+  const fromIn = tourIn && !reduced;
+  if (beat) { clearTimeout(beat.timer); beat = null; }
+  tourAt = Math.max(0, Math.min(stops.length - 1, i));
+  const li = stops[tourAt], show = li.dataset.show, last = tourAt === stops.length - 1, at = tourAt;
+  $$('.tour-dots i', tourBox).forEach((d, k) => d.classList.toggle('on', k === tourAt));
+  $('[data-tour="back"]', tourBox).disabled = tourAt === 0;
+  const nx = $('[data-tour="next"]', tourBox);
+  nx.textContent = last ? nx.dataset.done : nx.dataset.next;
+  nx.classList.remove('ready');
+  document.body.dataset.stop = show;
+  tip.hidden = true;
+  tourIn = false;
+  if (saying) saying.stop();
+  // back out to the room (or the drawers)
+  drive(() => {
+    if (show === 'then' || show === 'now') { open(show === 'then' ? 'photo-then' : 'photo-now'); return; }
+    if (ui.time === 'then') setTime('now'); // back from 2020: the board and the second chair are needed again
+    open(null);
+    if (room) {
+      room.focus(show === 'drawers' ? 'drawers' : 'room'); room.setBusy(show === 'drawers');
+      if (show === 'room') room.setZoom(0.78); // one step in from the door
+    }
+  });
+  // then dark, with the light on the thing, and its line
+  const lightUp = () => {
+    if (tourAt !== at) return;
+    if (beat) { clearTimeout(beat.timer); beat.fade.cancel(); beat = null; }
+    document.body.classList.remove('tour-out');
+    stops.forEach((x, k) => { x.hidden = k !== tourAt; });
+    light(LIGHT[show] || null, show === 'drawers' ? 'drawers' : 'room');
+    sayLine(li, () => {
+      if (tourAt !== at) return;
+      nx.classList.add('ready'); // the line is all there: Next glows once (and, where it opens something, takes you in)
+    });
+  };
+  if (!fromIn || !lines) { lightUp(); return; }
+  document.body.classList.add('tour-out');
+  beat = { run: lightUp, timer: setTimeout(lightUp, OUT_MS), fade: lines.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, easing: 'ease-in', fill: 'forwards' }) };
+}
+function startTour() {
+  if (!tourBox || !stops.length) return;
+  document.body.classList.add('touring');
+  tourBox.hidden = false;
+  lineAt = ''; lineLi = null;
+  showStop(0);
+  $('[data-tour="next"]', tourBox).focus({ preventScroll: true });
+}
+function endTour() {
+  if (tourAt < 0) return;
+  tourAt = -1;
+  tourIn = false;
+  if (beat) { clearTimeout(beat.timer); beat.fade.cancel(); beat = null; document.body.classList.remove('tour-out'); }
+  if (saying) saying.stop();
+  lineAt = ''; lineLi = null; // gone, not flown anywhere
+  light(null);
+  document.body.classList.remove('touring');
+  delete document.body.dataset.stop;
+  tourBox.hidden = true;
+  // the room is theirs: the buttons along the bottom rise again
+  if (!reduced) $('#dock').animate([{ translate: '0 140%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 550, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-tour]');
+  if (!b) return;
+  const what = b.dataset.tour;
+  if (what === 'go') startTour();
+  else if (what === 'leave') endTour();
+  else if (what === 'back' && tourAt > 0) showStop(tourAt - 1);
+  else if (what === 'next') {
+    if (beat) beat.run(); // the camera still coming out: the light and the line now
+    else if (saying) saying.finish(); // still coming in: the whole line first, the next click moves on
+    else if (!tourIn && GOES_IN.includes(document.body.dataset.stop)) goIn(); // then in, when they are ready
+    else if (tourAt < stops.length - 1) showStop(tourAt + 1);
+    else { endTour(); open(null); } // done: back to the whole room, free to look around
+  }
+});
+window.addEventListener('keydown', (ev) => {
+  if (tourAt < 0 || ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+  if (ev.key === 'ArrowRight') { ev.preventDefault(); $('[data-tour="next"]', tourBox).click(); }
+  else if (ev.key === 'ArrowLeft' && tourAt > 0) { ev.preventDefault(); showStop(tourAt - 1); }
+  else if (ev.key === 'Escape') endTour();
+});
+// a click in the room itself is the visitor looking around on their own, unless it is on what the walk
+// round has open (the room picks first, after this: see onPick)
+let pickedOpen = false;
+$('#room').addEventListener('click', () => { setTimeout(() => { if (tourAt >= 0 && !pickedOpen) endTour(); pickedOpen = false; }); });
+
+// ----- the welcome: over the room on every visit to the desk itself (index.html decides which, before the
+// first paint: ?skip and links to one thing go straight in). It waits there while the room loads behind
+// it. Three ways on: the CV (a plain link), the walk round, or the room to look round alone.
+const welcome = $('#welcome');
+let roomSettled = null; // resolves once the room has started, or failed to (startRoom)
+// how: 'fade' (into the walk round, which takes over the room) or 'home' (their own way round: the welcome
+// comes apart into the room, each piece to where it lives there; see comeApart)
+function endWelcome(how = 'home') {
+  const root = document.documentElement;
+  if (!root.classList.contains('welcoming') || root.classList.contains('welcome-out') || root.classList.contains('welcome-home')) return;
+  if (reduced) { root.classList.remove('welcoming'); return; } // no movement: it is simply gone
+  if (how !== 'home') {
+    root.classList.add('welcome-out');
+    setTimeout(() => root.classList.remove('welcoming', 'welcome-out'), 400);
+    return;
+  }
+  root.classList.add('welcome-home');
+  const { ms, done } = comeApart();
+  setTimeout(() => { root.classList.remove('welcoming', 'welcome-home'); done(); }, ms);
+}
+// The welcome comes apart into the room in one motion, so the visitor sees where each thing went: everything
+// moves at once and lands at once (about 0.8 s). The picture comes into focus as the room; Open my CV flies
+// up into the CV link at top right; the role line slides into the box at top left; Show me around arcs into
+// the hint line's own "Show me around", which glows once as it lands: that is where the walk round is, for
+// later. The rest fades, and the buttons along the bottom rise. Returns how long, and a way to tidy up.
+function comeApart() {
+  const anims = [];
+  const ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+  const run = (el, frames, opts) => { if (el) anims.push(el.animate(frames, { fill: 'both', easing: ease, ...opts })); };
+  const fade = (el, from, to, delay, duration) => run(el, [{ opacity: from }, { opacity: to }], { delay, duration });
+  const box = (el) => (el ? el.getBoundingClientRect() : null);
+  // `el` flies onto `to` and shrinks to its height, along an arc `lift` px high, fading as it lands
+  const fly = (el, to, { delay = 0, duration = 600, lift = 0 } = {}) => {
+    const a = box(el), b = box(to);
+    if (!a || !b || !a.width || !b.width) { fade(el, 1, 0, delay, 250); return; } // nowhere to go: just fade
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2), k = b.height / a.height;
+    const frames = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16, up = lift * 4 * t * (1 - t);
+      frames.push({ transform: `translate(${(dx * t).toFixed(1)}px, ${(dy * t - up).toFixed(1)}px) scale(${(1 + (k - 1) * t).toFixed(3)})`, opacity: t < 0.75 ? 1 : (1 - t) / 0.25 });
+    }
+    run(el, frames, { delay, duration });
+  };
+  const w = welcome, hero = $('#desk-hero'), again = $('#desk-hero .tour-again');
+  const D = 800; // the one motion: every piece starts now and lands at D
+  const land = (el) => fade(el, 0, 1, D * 0.75, D * 0.25); // a room piece shows as its flier lands on it
+  // what has no place in the room fades
+  for (const el of $$('.welcome-hello, .welcome-line, [data-welcome="self"], .welcome-loading, .chip, .welcome-top .brand', w)) fade(el, 1, 0, 0, D * 0.4);
+  // the room's own name, box and buttons come in as the pieces travel
+  fade($('#bar'), 0, 1, 0, D * 0.6);
+  fade(hero, 0, 1, 0, D * 0.6);
+  for (const el of $$('#caption, #preview-note, #clock-note')) fade(el, 0, 1, 0, D * 0.6);
+  run($('#dock'), [{ translate: '0 140%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: D });
+  // and the three that fly, together
+  land($('#bar .cv-link'));
+  fly($('.welcome-cv', w), $('#bar .cv-link'), { duration: D });
+  land($('#desk-hero .who'));
+  fly($('.welcome-who', w), $('#desk-hero .who'), { duration: D });
+  land(again);
+  fly($('[data-welcome="guide"]', w), again, { duration: D, lift: 70 });
+  if (again) again.animate([{ color: 'var(--amber)', textShadow: '0 0 0 rgba(255,180,84,0)' }, { color: '#ffe2b8', textShadow: '0 0 14px rgba(255,180,84,0.95)' }, { color: 'var(--amber)', textShadow: '0 0 0 rgba(255,180,84,0)' }], { delay: D, duration: 1000, easing: 'ease-in-out' });
+  return { ms: D + 100, done: () => anims.forEach((x) => x.cancel()) };
+}
+if (welcome) {
+  welcome.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-welcome]');
+    if (b && b.dataset.welcome === 'guide') {
+      // the walk round needs the room: if it is not there yet, say so on the button, and go when it is
+      if (b.dataset.busy) return;
+      b.dataset.busy = '1';
+      const go = () => { endWelcome('fade'); startTour(); };
+      if (document.body.classList.contains('room-ready') || document.body.classList.contains('no-room')) go();
+      else { b.textContent = b.dataset.waiting; roomSettled.then(go); }
+    } else if (b || ev.target === welcome) endWelcome(); // their own way round (or a click on the room itself)
+  });
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.documentElement.classList.contains('welcoming')) { ev.stopImmediatePropagation(); endWelcome(); } }, true);
+}
+// preview only: see the welcome again, as on a first visit
+const replay = $('#welcome-test');
+if (replay) replay.addEventListener('click', () => { location.href = location.pathname; });
 
 // ----- the time of day. The clock on the wall can be dragged; this keeps the page in step with it.
 const tester = $('#time-test'), clockNote = $('#clock-note');
@@ -494,6 +815,9 @@ function showStill() {
   img.fetchPriority = 'high'; // the first thing anyone sees
   box.hidden = false;
   img.src = STILL_DIR + s.file;
+  // the welcome shows the same picture, softened, behind its words (a picture, not a blur of the live room)
+  const wp = $('#welcome .welcome-pic img');
+  if (wp && document.documentElement.classList.contains('welcoming')) { wp.onload = () => wp.classList.add('on'); wp.src = img.src; }
   placePrint(); // a link straight to the window opens it before there was a picture to print on
   fetch(STILL_DIR + spotsFile(s)).then((r) => (r.ok ? r.json() : null)).then((m) => {
     if (!m || still.file !== s.file) return;
@@ -505,6 +829,7 @@ function showStill() {
     still.grid.forEach((row) => row.forEach((id, i) => { if (STILL_START.includes(id)) { lo = Math.min(lo, i); hi = Math.max(hi, i + 1); } }));
     if (hi > lo) still.start = (lo + hi) / 2 / m.cols;
     if (!still.moved) placeStill(); // the map knows where the desk is better than the first guess did
+    if (lightOn) light(...lightOn); // the walk round's light, on this picture's map
   }).catch(() => { /* the buttons along the bottom still open everything */ });
 }
 // Upright: scroll the picture so the desk is in the middle. The first time, a small nudge to show it moves.
@@ -600,7 +925,7 @@ async function startRoom() {
       figure: true, // him at the desk, 10 to 6 IST (room.js)
       onZoom: (z) => { document.body.dataset.zoom = z.toFixed(2); },
       onClock: (h) => (h === null ? liveClock() : setHours(h)),
-      onPick: (id) => { if (performance.now() - leftMonitorAt > 80) open(id); },
+      onPick: (id) => { pickedOpen = tourThing(id); if (performance.now() - leftMonitorAt > 80) open(id); },
       onHover: (id, x, y) => { tip.hidden = !id; if (id) { tip.textContent = names[id] || ''; tip.style.left = x + 'px'; tip.style.top = y + 'px'; } },
     });
     document.body.classList.add('has-room');
@@ -640,5 +965,5 @@ else { mark(); writeUrl(); }
 let saveData = false;
 try { saveData = !!(navigator.connection && navigator.connection.saveData); } catch { /* not known */ }
 if (!saveData) showStill();
-startRoom();
+roomSettled = startRoom();
 lazyVideos(); // clips load only when they come near the screen

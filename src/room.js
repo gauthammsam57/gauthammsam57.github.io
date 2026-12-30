@@ -17,6 +17,7 @@ const VIEWS = {
   bin: [V(3.0, 1.5, 3.1), V(2.2, 0.3, 0.7)],
   bits: [V(0.95, 1.42, 1.3), V(0.8, 0.86, 0.2)], // leaning over the right of the desk, close to the gears and the board
   drawer: [V(1.5, 1.58, 1.95), V(1.03, 0.64, 0.68)], // above an open drawer, looking in
+  drawers: [V(1.62, 1.12, 2.05), V(1.03, 0.5, 0.46)], // in front of the drawers, all of them shut: the last stop of the tour
   outside: [V(0.9, 2.0, -0.7), V(5.05, 2.12, -1.9)], // standing in the room, facing the window on the right wall
 };
 
@@ -242,6 +243,8 @@ export function createRoom(canvas, { onPick, onHover, onZoom, onClock, reduced =
   // It turns the corner: a pane on the back wall that runs to the corner, and one on the right wall.
   // One picture is shared between them, so the view carries on round the corner.
   const WY = 2.2, WH = 1.7, WLEFT = 1.3;
+  // places the walk round's light can fall on that are not things to click (see spot)
+  const marks = [{ id: 'window', box: new THREE.Box3(V(WLEFT, WY - WH / 2, -3.45), V(WALL_R, WY + WH / 2, -3.35)) }];
   const WW = WALL_R - WLEFT, WX = WLEFT + WW / 2; // the back pane
   const SIDE_W = 3.0, SIDE_Z = -3.4 + SIDE_W / 2; // the pane on the right wall
   const viewPic = picture(1760, 448);
@@ -1209,6 +1212,33 @@ export function createRoom(canvas, { onPick, onHover, onZoom, onClock, reduced =
   if (narrow) zoom = ZOOM.far; // a phone starts with the whole room in view
   window.addEventListener('resize', resize);
 
+  // Where the camera stands, and what it looks at, once it has arrived at a view
+  function viewPose(view) {
+    const [p, l] = narrow && view === 'outside' ? OUTSIDE_NARROW : !narrow && view === 'monitor' ? monitorView() : !narrow && view === 'whiteboard' ? boardView() : !narrow && view === 'notebook' ? nbView() : VIEWS[view] || VIEWS.room;
+    return [view === 'room' ? roomPos(narrow ? V(p.x, p.y + 0.9, p.z * 1.6) : p, l) : p, l];
+  }
+  // Where things will be on the screen once the camera has arrived at a view: the box round them, in page
+  // pixels, for the light of the walk round (desk-main.js). Ids as the click map names them.
+  const ghost = new THREE.PerspectiveCamera(), spotBox = new THREE.Box3(), spotPt = V();
+  function spot(ids, view = state.view) {
+    const [p, l] = viewPose(view);
+    ghost.copy(camera); ghost.position.copy(p); ghost.lookAt(l); ghost.updateMatrixWorld();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const m of [...hits, ...marks]) {
+      if (!ids.includes(m.userData ? m.userData.id : m.id)) continue;
+      if (m.box) spotBox.copy(m.box); else spotBox.setFromObject(m);
+      for (let c = 0; c < 8; c++) {
+        spotPt.set(c & 1 ? spotBox.max.x : spotBox.min.x, c & 2 ? spotBox.max.y : spotBox.min.y, c & 4 ? spotBox.max.z : spotBox.min.z).project(ghost);
+        if (spotPt.z > 1) continue; // behind the camera
+        const x = ((spotPt.x + 1) / 2) * W, y = ((1 - spotPt.y) / 2) * H;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+    }
+    if (!(x1 > x0)) return null;
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+  }
+
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   // what is under a point of the view (x and y from -1 to 1, up is +y)
   function pickNdc(x, y) {
@@ -1453,9 +1483,9 @@ export function createRoom(canvas, { onPick, onHover, onZoom, onClock, reduced =
     // the second monitor is pushed towards whoever sat down
     swing.rotation.y = SWING_REST + (SWING_TO - SWING_REST) * sh;
 
-    const [p, l] = narrow && state.view === 'outside' ? OUTSIDE_NARROW : !narrow && state.view === 'monitor' ? monitorView() : !narrow && state.view === 'whiteboard' ? boardView() : !narrow && state.view === 'notebook' ? nbView() : VIEWS[state.view] || VIEWS.room;
+    const [p, l] = viewPose(state.view);
     const wide = state.view === 'room';
-    camPos.lerp(wide ? roomPos(narrow ? V(p.x, p.y + 0.9, p.z * 1.6) : p, l) : p, k);
+    camPos.lerp(p, k);
     camLook.lerp(l, k);
     snap = false;
     camera.position.copy(camPos);
@@ -1536,6 +1566,7 @@ export function createRoom(canvas, { onPick, onHover, onZoom, onClock, reduced =
       pose(name) { if (fig.mode === 'desk' && POSES[name]) { fig.pose = name; fig.poseT = 0; fig.poseLen = POSES[name]; } },
     } : null,
     spotMap,
+    spot,
     jump() { snap = true; },
     zoom: () => zoom,
     setZoom,
