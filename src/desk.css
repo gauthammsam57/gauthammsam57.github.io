@@ -220,7 +220,7 @@ body.flat-screen .display::after { display: none; }
   .dots i { display: none; }
   .dots { margin-right: 4px; }
   #screen-close { width: 14px; height: 14px; }
-  #screen-close::before { inset: -15px; }
+  #screen-close::before { inset: -15px -8px -15px -15px; } /* to the right only up to the first tab, 10px away */
   #screen-close::after { font-size: 13px; }
   .screen-top .btn { padding: 5px 12px; }
   .btab { padding: 8px 9px 9px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -228,6 +228,7 @@ body.flat-screen .display::after { display: none; }
 }
 @media (max-width: 380px) {
   .screen-top { gap: 3px; padding: 8px 8px 0; }
+  #screen-close::before { right: -5px; } /* the first tab is 7px away here */
   .btab { padding: 8px 6px 9px; font-size: 13px; }
 }
 .address { display: flex; align-items: center; gap: 14px; padding: 7px 14px; background: #080c12; border-bottom: 1px solid var(--line); }
