@@ -10,13 +10,12 @@ export const desk = {
   // Never on a link to something in the room, and never again once one of them is taken.
   welcome: {
     hello: 'Hi, I’m Gautham.',
-    line: 'This is my desk, as a room you can walk round: what we build, who I build it with, and what didn’t work.',
+    line: 'This is my desk, as a room you can walk round: what we build, and who I build it with.',
     cv: 'Open my CV',
     guide: 'Show me around',
     self: 'I’ll look around myself',
-    loading: 'setting up the room …',
+    loading: 'Getting the room ready …',
     waiting: 'Getting the room ready …', // on the guide's button, if it is clicked before the room is
-    draft: true,
   },
 
   // "Show me around": a walk round the room, one stop at a time, with a line under each. It starts from
@@ -27,15 +26,15 @@ export const desk = {
     again: 'Show me around',
     back: 'Back', next: 'Next', done: 'Done', leave: 'Leave the tour',
     stops: [
-      { show: 'room', line: 'This is where I work. I lead the robotics team at Neural Foundry, in Hyderabad.', draft: true },
-      { show: 'whiteboard', line: 'Who is on what: mobile robots, arms and simulation. And a few of the bugs we have chased.', draft: true },
-      { show: 'monitor', line: 'Pull up a chair. This is what we have been building.', draft: true },
-      { show: 'notebook', page: 'evenings', line: 'Some of the best evenings went on working something out with someone.', draft: true },
-      { show: 'bin', line: 'Not everything worked. These we tried, and did not keep.', draft: true },
-      { show: 'then', line: '2020: my first robotics job. One desk, and a list of things to learn.', draft: true },
-      { show: 'now', line: 'Now, a team on the board. I learned I can’t build it alone.', draft: true },
-      { show: 'outside', line: 'Outside work, there is usually a camera with me.', draft: true },
-      { show: 'drawers', line: 'That’s the room. My CV is in the top drawer, and the one below is how to reach me.', draft: true },
+      { show: 'room', line: 'This is where I work. I lead the robotics team at Neural Foundry, in Hyderabad.' },
+      { show: 'whiteboard', line: 'Who is on what: mobile robots, arms and simulation. And a few of the bugs we have chased.' },
+      { show: 'monitor', line: 'Pull up a chair. This is what we have been building.' },
+      { show: 'notebook', page: 'evenings', line: 'Some of the best evenings went on working something out with someone.' },
+      { show: 'bin', line: 'Not everything worked. These we tried, and did not keep.' },
+      { show: 'then', line: '2020: my first robotics job. One desk, and a list of things to learn.' },
+      { show: 'now', line: 'Now, a team on the board, and a second chair.' },
+      { show: 'outside', line: 'Outside work, there is usually a camera with me.' },
+      { show: 'drawers', line: 'That’s the room. My CV is in the top drawer, and the one below is how to reach me.' },
     ],
   },
 

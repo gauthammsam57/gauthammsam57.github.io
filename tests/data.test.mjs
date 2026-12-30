@@ -156,7 +156,7 @@ test('the desk: every object opens as itself, and its words are there', () => {
   assert.ok(!text(d.hero).includes(data.desk.time.line), 'the line about what changed is the headline again');
   assert.ok(text(d.captions).includes(data.desk.time.line));
   assert.ok(!(d.surfaces + d.captions + d.tour + d.welcome).includes('Draft wording'), 'a draft label is on the published desk');
-  // the label shows in preview wherever wording is still a draft (today: the lines of the tour)
+  // the label shows in preview wherever wording is still a draft (none today: the tour and welcome were confirmed 30 Dec 2026)
   const drafts = JSON.stringify(data.desk).split('"draft":true').length - 1;
   assert.equal((dev.desk.surfaces + dev.desk.captions + dev.desk.tour + dev.desk.welcome).split('Draft wording').length - 1, drafts, 'draft wording is not labelled in preview');
   assert.ok(renderDesk(withDraft(data), { dev: true }).surfaces.includes('Draft wording'), 'a draft sheet would not be labelled in preview');
