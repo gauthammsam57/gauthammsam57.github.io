@@ -1113,10 +1113,14 @@ test('the desk: published, on a phone, and without 3D', async (t) => {
   ({ page, errors } = await openDesk(DEV, { setup: noWebgl, abort: /\/still\// }));
   assert.equal(await page.evaluate(() => document.body.classList.contains('no-room')), true);
   assert.equal(await page.$eval('.btab[data-tab="map"]', (b) => b.hidden), true, 'the Live map tab is offered with no robot to show');
-  // without the room, and without its picture, the note is still there, as text, with its link
-  const note = await page.$eval('#note-plain', (e) => ({ shown: getComputedStyle(e).display !== 'none', text: e.innerText, href: e.querySelector('a').href }));
+  // without the room, and without its picture, the note is still there, as text, with its two links:
+  // the Proverbs reference, and Deuteronomy 28:10 below it
+  const note = await page.$eval('#note-plain', (e) => ({ shown: getComputedStyle(e).display !== 'none', text: e.innerText,
+    verse: e.querySelector('.verse cite a')?.href, link: e.querySelector('a.verse-link')?.href, links: e.querySelectorAll('a').length }));
   assert.ok(note.shown && note.text.includes(data.desk.note.verse.lines[0]));
-  assert.equal(note.href, data.desk.note.link.href);
+  assert.equal(note.verse, data.desk.note.verse.href);
+  assert.equal(note.link, data.desk.note.link.href);
+  assert.equal(note.links, 2);
   await page.click('#dock button[data-open="bin"]');
   await shown(page, '#surface');
   assert.ok((await page.$eval('.paper h3', (h) => h.textContent)).includes(data.desk.bin.sheets[0].title));
