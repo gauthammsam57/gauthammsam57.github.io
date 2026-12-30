@@ -440,11 +440,14 @@ test('the desk: the red dot on the monitor closes it, as Back does, and is big e
   const p = await phone.page.$eval('#screen-close', (b) => {
     const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, top = document.querySelector('.screen-top');
     const hit = (dx, dy) => document.elementFromPoint(cx + dx, cy + dy)?.id === 'screen-close';
-    return { reach: [hit(-Math.min(20, cx - 1), 0), hit(20, 0), hit(0, 20), hit(0, -Math.min(20, cy - 1))], dots: [...document.querySelectorAll('.dots i')].map((d) => getComputedStyle(d).display),
+    const tab = document.querySelector('.btab').getBoundingClientRect(), tabY = tab.top + tab.height / 2;
+    return { reach: [hit(-Math.min(20, cx - 1), 0), hit(r.right + 6 - cx, 0), hit(0, 20), hit(0, -Math.min(20, cy - 1))],
+      tabEdge: [0.5, 1.5, 3].map((d) => document.elementFromPoint(tab.left + d, tabY)?.id || 'tab'), dots: [...document.querySelectorAll('.dots i')].map((d) => getComputedStyle(d).display),
       fits: top.scrollWidth <= top.clientWidth + 1, back: document.getElementById('screen-back').getBoundingClientRect().height,
       backName: document.getElementById('screen-back').textContent.trim(), cx, cy };
   });
   assert.deepEqual(p.reach, [true, true, true, true], 'the red dot is smaller than a finger on a phone');
+  assert.deepEqual(p.tabEdge, ['tab', 'tab', 'tab'], 'a tap on the edge of the first tab closes the monitor');
   assert.deepEqual(p.dots, ['none', 'none']);
   assert.ok(p.fits, 'the tabs and Back do not fit on one row on a phone');
   assert.ok(p.back < 44, `Back is squeezed onto several lines on a phone (${p.back}px tall)`);
