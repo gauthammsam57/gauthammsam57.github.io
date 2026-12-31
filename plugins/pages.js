@@ -59,6 +59,8 @@ export function pages({ tamper = null } = {}) {
         .replace('<!--@desk-hero-->', () => out.desk.hero)
         .replace('<!--@social-->', () => out.desk.social)
         .replace('<!--@desk-dock-->', () => out.desk.dock)
+        .replace('<!--@desk-welcome-->', () => out.desk.welcome)
+        .replace('<!--@desk-tour-->', () => out.desk.tour)
         .replace('<!--@desk-surfaces-->', () => out.desk.surfaces)
         .replace('<!--@desk-captions-->', () => out.desk.captions)
         .replace('<!--@desk-note-->', () => out.desk.note)

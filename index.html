@@ -9,8 +9,18 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23070a0f'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23ffb454' stroke-width='3'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/styles.css" />
   <link rel="stylesheet" href="/src/desk.css" />
+  <script>
+    // The welcome greets every visit to the desk itself, unless the link says otherwise: ?skip goes straight
+    // to the room, and a link to something in the room or to 2020 goes to what it asked for. Nothing is
+    // remembered between visits. Decided here, before the first paint, so it never flashes.
+    var q = new URLSearchParams(location.search);
+    if (!q.has('skip') && !q.has('open') && q.get('time') !== '2020' && !window.__noWelcome) document.documentElement.classList.add('welcoming');
+  </script>
 </head>
 <body class="desk-page">
+  <!-- the welcome, on a first visit: over the room while it loads (see the script in <head>) -->
+  <!--@desk-welcome-->
+
   <!-- the room as a still picture (taken by `npm run stills`): shown at once while the 3D loads, and in
        its place where 3D cannot run. The room fades in over it. -->
   <div id="still" hidden><div class="still-pic"><img alt="" decoding="async" /></div></div>
@@ -28,6 +38,9 @@
   <nav id="dock" aria-label="Things in the room"><!--@desk-dock--></nav>
   <div id="caption" aria-live="polite"><!--@desk-captions--></div>
   <div id="tip" hidden></div>
+
+  <!-- "Show me around": the walk round the room -->
+  <!--@desk-tour-->
 
   <!-- where an object shows what it holds: a board, a notebook, a sheet of paper -->
   <section id="surface" aria-label="Details" hidden>

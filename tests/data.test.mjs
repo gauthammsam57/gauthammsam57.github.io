@@ -96,6 +96,45 @@ test('every scene, story and proof point reaches the page', () => {
   assert.ok(!prod.walk.includes('class="lights"'), 'the commit chart is in the walk-through');
 });
 
+test('the desk: the tour has a line for every stop, in order, and is never shown to begin with', () => {
+  const d = prod.desk, tr = data.desk.tour;
+  const lines = [...d.tour.matchAll(/<li data-stop="(\d+)" data-show="([a-z]+)"[^>]*hidden><span class="tour-said">([^<]*)/g)];
+  assert.equal(lines.length, tr.stops.length, 'a stop of the tour is missing from the page');
+  lines.forEach((m, i) => {
+    assert.equal(Number(m[1]), i);
+    assert.equal(m[2], tr.stops[i].show);
+    assert.equal(text(m[3]), tr.stops[i].line);
+  });
+  assert.ok(/<section id="tour"[^>]*hidden>/.test(d.tour), 'the tour shows before any script decides');
+  assert.ok(!d.tour.includes('tour-offer'), 'the old offer at the bottom is back; the welcome took its place');
+  assert.equal((d.tour.match(/class="tour-dots"[^>]*>(.*?)<\/span>/) || [])[1].split('<i>').length - 1, tr.stops.length, 'there is not one dot per stop');
+  assert.ok(d.hero.includes('data-tour="go"'), 'once turned down, the tour cannot be found again');
+  // a stop that shows something the room cannot show is caught before the build
+  const bad = structuredClone(data); bad.desk.tour.stops[0].show = 'garden';
+  assert.ok(validate(bad).some((p) => p.includes('stop on the tour')), 'a stop showing nothing is not caught');
+});
+
+test('the desk: the welcome says who he is and what the page is, and has the three ways on', () => {
+  const d = prod.desk, wl = data.desk.welcome, t = text(d.welcome);
+  for (const k of ['hello', 'line', 'cv', 'guide', 'self', 'loading']) assert.ok(t.includes(wl[k]), 'the welcome is missing its ' + k);
+  assert.ok(t.includes(data.profile.role) && t.includes(data.profile.place) && t.includes(data.profile.name), 'the welcome does not say who he is');
+  assert.ok(/<a [^>]*href="\.\/cv\.html"[^>]*>/.test(d.welcome), 'the CV on the welcome is not a plain link to the CV page');
+  // the three ways on sit together in the middle: Show me around, look around myself, Open my CV
+  const ways = /<div class="welcome-ways">([\s\S]*?)<\/div>/.exec(d.welcome)[1];
+  assert.deepEqual([...ways.matchAll(/data-welcome="(\w+)"|href="\.\/cv\.html"/g)].map((m) => m[1] || 'cv'), ['guide', 'self', 'cv'], 'the welcome\'s three ways on are not together, in order');
+  assert.ok(d.welcome.includes('data-welcome="guide"') && d.welcome.includes('data-welcome="self"'), 'the welcome is missing a way on');
+  assert.ok(d.welcome.includes('data-waiting="' + esc(wl.waiting) + '"'), 'the guide\'s button has nothing to say while the room loads');
+  assert.ok(!/<section id="welcome"[^>]*hidden/.test(d.welcome), 'the welcome waits for a script to show it; the line in the page head decides');
+  // the line in the page head that decides, before the first paint, which visits see it
+  const shell = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8');
+  const head = shell.slice(0, shell.indexOf('</head>'));
+  assert.ok(head.includes("classList.add('welcoming')") && head.includes("has('skip')") && !head.includes('localStorage') && head.includes("has('open')") && head.includes("'2020'"), 'the page head no longer decides who sees the welcome');
+  assert.ok(shell.indexOf('<!--@desk-welcome-->') < shell.indexOf('<header id="bar">'), 'the welcome is not first on the page (and first to the keyboard)');
+  // missing wording is caught before the build
+  const bad = structuredClone(data); delete bad.desk.welcome.guide;
+  assert.ok(validate(bad).some((p) => p.includes('welcome')), 'a welcome without its wording is not caught');
+});
+
 test('the desk: every object opens as itself, and its words are there', () => {
   const d = prod.desk, t = text(d.surfaces + d.screen + d.hero + d.captions + d.note);
   for (const o of data.desk.objects) assert.ok(d.dock.includes('data-open="' + o.id + '"'), o.id + ' has no button');
@@ -117,10 +156,10 @@ test('the desk: every object opens as itself, and its words are there', () => {
   assert.ok(!/fear you/i.test(t), 'the text of Deuteronomy 28:10 is on the page; it should be a link only');
   assert.ok(!text(d.hero).includes(data.desk.time.line), 'the line about what changed is the headline again');
   assert.ok(text(d.captions).includes(data.desk.time.line));
-  assert.ok(!(d.surfaces + d.captions).includes('Draft wording'), 'a draft label is on the published desk');
-  // the label shows in preview wherever wording is still a draft (none is today: all confirmed 22 Nov 2026)
+  assert.ok(!(d.surfaces + d.captions + d.tour + d.welcome).includes('Draft wording'), 'a draft label is on the published desk');
+  // the label shows in preview wherever wording is still a draft (none today: the tour and welcome were confirmed 30 Dec 2026)
   const drafts = JSON.stringify(data.desk).split('"draft":true').length - 1;
-  assert.equal((dev.desk.surfaces + dev.desk.captions).split('Draft wording').length - 1, drafts, 'draft wording is not labelled in preview');
+  assert.equal((dev.desk.surfaces + dev.desk.captions + dev.desk.tour + dev.desk.welcome).split('Draft wording').length - 1, drafts, 'draft wording is not labelled in preview');
   assert.ok(renderDesk(withDraft(data), { dev: true }).surfaces.includes('Draft wording'), 'a draft sheet would not be labelled in preview');
   assert.ok(!renderDesk(withDraft(data), { dev: false }).surfaces.includes('Draft wording'), 'a draft sheet would be labelled on the published desk');
   assert.equal(d.devtools, '', 'the time-of-day tester is in the published page');

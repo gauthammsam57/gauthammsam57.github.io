@@ -3,6 +3,8 @@
 export const STATUSES = ['team', 'company', 'held', 'drawn', 'photo'];
 // Files that must never be served or built, whatever the data says.
 export const NEVER = [/slam-mapping/i, /fleet/i, /\.mov$/i, /\.avi$/i];
+// What a stop on the desk's tour can show (desk-main.js knows how to show each one).
+export const TOUR_SHOWS = ['room', 'whiteboard', 'monitor', 'notebook', 'bin', 'then', 'now', 'outside', 'drawers'];
 
 export function allClips({ scenes }) {
   const out = [];
@@ -98,6 +100,12 @@ export function validate({ profile, scenes, journey, off, thanks, contact, cv, a
     need(places.length > 0 && new Set(places.map((x) => x.id)).size === places.length && places.every((x) => /^[a-z]+$/.test(x.id) && str(x.name)), 'desk: a place outside the window has no id or name, or two share an id');
     need(places.every((x) => str(x.photo) || ['snow', 'canyon', 'tea', 'water', 'valley', 'desert'].includes(x.scene)), 'desk: a place outside the window has neither a photo nor a known stand-in scene');
     need(str(desk.outside.label) && str(desk.outside.next) && str(desk.outside.back), 'desk: the window is missing its wording');
+    const tour = desk.tour;
+    need(tour && ['again', 'back', 'next', 'done', 'leave'].every((k) => str(tour[k])), 'desk: the tour is missing its buttons\' wording');
+    const wl = desk.welcome;
+    need(wl && ['hello', 'line', 'cv', 'guide', 'self', 'loading', 'waiting'].every((k) => str(wl[k])), 'desk: the welcome is missing some of its wording');
+    need(tour && tour.stops.length > 1 && tour.stops.every((s) => TOUR_SHOWS.includes(s.show) && str(s.line)), 'desk: a stop on the tour has no line, or shows something the room cannot (' + TOUR_SHOWS.join(', ') + ')');
+    need(tour && tour.stops.every((s) => !s.page || nbPages.has(s.page)), 'desk: a stop on the tour opens a notebook page that does not exist');
     need(!desk.outside.more || (str(desk.outside.more.label) && /^https:\/\//.test(desk.outside.more.href)), 'desk: the link to more photographs needs a label and an https address');
     need(Number.isFinite(desk.clock.offsetHours) && str(desk.clock.zone), 'desk: the clock needs a time zone');
     need(str(desk.clock.hint) && str(desk.clock.set) && str(desk.clock.reset), 'desk: the clock is missing its wording');

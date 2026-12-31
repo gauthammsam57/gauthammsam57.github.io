@@ -44,8 +44,10 @@ after(async () => {
 
 // Opens a page, collects script errors, and waits until the page has settled.
 // `direct: true` opens monitor/walk.html as a visitor would; otherwise the tests stay on it to test the walk-through itself.
-async function open(url, { w = 1440, h = 900, setup, reduced = false, direct = false, abort = null, touch = false } = {}) {
+async function open(url, { w = 1440, h = 900, setup, reduced = false, direct = false, abort = null, touch = false, quietTour = false } = {}) {
   const page = await browser.newPage();
+  // the desk welcomes every visit; tests not about the welcome or the tour go straight to the room
+  if (quietTour) await page.evaluateOnNewDocument(() => { window.__noWelcome = true; });
   if (!direct) await page.evaluateOnNewDocument(() => { window.__stayOnWalk = true; });
   await page.setViewport({ width: w, height: h, hasTouch: touch, isMobile: touch });
   if (reduced) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -287,8 +289,8 @@ test('with scripts switched off, every word is still there', async (t) => {
 });
 
 // ---------- the desk page
-async function openDesk(url, opts) {
-  const r = await open(url, opts);
+async function openDesk(url, opts = {}) {
+  const r = await open(url, { quietTour: !opts.tour, ...opts });
   await r.page.waitForFunction(() => document.body.classList.contains('has-room') || document.body.classList.contains('no-room'), { timeout: 20000 });
   return r;
 }
@@ -1092,6 +1094,323 @@ test('the desk: the clock can be dragged to another time, and a click puts it ba
   await pub.page.close();
 });
 
+test('the desk: a first visit is welcomed, with three ways on, and only once', async (t) => {
+  if (skip(t)) return;
+  const welcomeState = (page) => page.evaluate(() => {
+    const w = document.getElementById('welcome'), r = w.getBoundingClientRect();
+    return {
+      shown: document.documentElement.classList.contains('welcoming') && getComputedStyle(w).display !== 'none',
+      covers: r.width >= innerWidth - 1 && r.height >= innerHeight - 1,
+      dock: getComputedStyle(document.getElementById('dock')).visibility,
+      touring: document.body.classList.contains('touring'),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+  // a first visit: the welcome is over the room, with the room's own buttons out of the way
+  let { page, errors } = await openDesk(DEV + '?t=13', { tour: true });
+  let st = await welcomeState(page);
+  assert.equal(st.shown, true, 'a first visit is not welcomed');
+  assert.equal(st.covers, true, 'the welcome does not cover the room');
+  assert.equal(st.dock, 'hidden', 'the buttons along the bottom show through the welcome');
+  assert.equal(st.touring, false, 'the tour started without being asked for');
+  assert.equal(await page.$eval('#welcome .welcome-cv', (a) => new URL(a.href).pathname), '/cv.html', 'Open my CV does not go to the CV');
+  // three ways on, side by side in the middle
+  const row = await page.$$eval('.welcome-ways > *', (b) => b.map((x) => Math.round(x.getBoundingClientRect().top)));
+  assert.ok(row.length === 3 && row.every((y) => y === row[0]), 'the three ways on are not side by side: ' + row);
+  // Open my CV goes straight to the CV, and coming back from it is still a first visit
+  await Promise.all([page.waitForNavigation(), page.click('#welcome .welcome-cv')]);
+  assert.equal(new URL(page.url()).pathname, '/cv.html', 'Open my CV did not open the CV');
+  await Promise.all([page.waitForNavigation(), page.click('a.back')]);
+  await page.waitForSelector('#welcome .welcome-cv', { visible: true });
+  st = await welcomeState(page);
+  assert.equal(st.shown, true, 'coming back from the CV does not welcome again');
+  // I'll look around myself: the welcome comes apart into the room, each piece flying to where it lives there
+  const flights = () => page.evaluate(() => {
+    // where an element's flight ends (its last keyframe), as the centre of a box on the screen
+    const end = (el) => {
+      const a = el.getAnimations()[0];
+      if (!a) return null;
+      const k = a.effect.getKeyframes(), m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(k[k.length - 1].transform || '');
+      const r = el.getBoundingClientRect();
+      return m ? { x: r.left + r.width / 2 + Number(m[1]), y: r.top + r.height / 2 + Number(m[2]), delay: a.effect.getTiming().delay, duration: a.effect.getTiming().duration } : null;
+    };
+    const mid = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    return {
+      guide: end(document.querySelector('[data-welcome="guide"]')), again: mid(document.querySelector('#desk-hero .tour-again')),
+      cv: end(document.querySelector('.welcome-cv')), cvLink: mid(document.querySelector('#bar .cv-link')),
+      who: end(document.querySelector('.welcome-who')), heroWho: mid(document.querySelector('#desk-hero .who')),
+      dock: document.getElementById('dock').getAnimations().length,
+    };
+  });
+  await page.click('[data-welcome="self"]');
+  const f = await flights();
+  const near = (a, b, what) => assert.ok(a && Math.hypot(a.x - b.x, a.y - b.y) < 6, what + ' does not fly to its place in the room');
+  near(f.guide, f.again, 'Show me around');
+  near(f.cv, f.cvLink, 'Open my CV');
+  near(f.who, f.heroWho, 'The role line');
+  assert.ok(f.guide.delay === f.cv.delay && f.cv.delay === f.who.delay && f.guide.duration === f.cv.duration && f.cv.duration === f.who.duration, 'the pieces do not move as one: ' + JSON.stringify(f));
+  assert.ok(f.dock > 0, 'the buttons along the bottom do not rise');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('welcoming'), { timeout: 5000 }).catch(() => {});
+  st = await welcomeState(page);
+  assert.equal(st.shown, false, 'the welcome stayed after "look around myself"');
+  assert.equal(st.dock, 'visible', 'the buttons along the bottom did not come back');
+  assert.equal(st.touring, false);
+  // once settled, nothing is left holding the room's own pieces (their own styles take over again)
+  assert.equal(await page.evaluate(() => ['#bar', '#desk-hero', '#desk-hero .who', '#dock'].map((x) => document.querySelector(x).getAnimations().length).join()), '0,0,0,0', 'the coming apart left animations behind');
+  assert.equal(await page.$eval('#desk-hero .tour-again', (e) => getComputedStyle(e).opacity), '1', 'Show me around is not in the hint line afterwards');
+  assert.deepEqual(errors, []);
+  await page.close();
+  // with less motion asked for, it is simply gone: nothing flies
+  ({ page } = await openDesk(DEV, { tour: true, reduced: true }));
+  await page.click('[data-welcome="self"]');
+  assert.equal(await page.evaluate(() => [document.documentElement.classList.contains('welcoming'), document.querySelector('[data-welcome="guide"]').getAnimations().length].join()), 'false,0', 'with reduced motion the welcome still comes apart');
+  await page.close();
+  // nothing is remembered: the next visit is welcomed too
+  ({ page } = await open(DEV, { tour: true }));
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('welcoming')), true, 'a second visit is not welcomed');
+  await page.close();
+  // ?skip goes straight to the room, with no flash of the welcome on the first paint; a link to one thing
+  // in the room, or to 2020, is never welcomed over it
+  for (const q of ['?skip', '?open=notebook', '?time=2020']) {
+    ({ page } = await open(DEV + q, { tour: true }));
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('welcoming')), false, 'a link (' + q + ') is welcomed over what it asked for');
+    await page.close();
+  }
+  // Esc is "look around myself" too
+  ({ page } = await openDesk(DEV, { tour: true }));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('welcoming'), { timeout: 5000 }).catch(() => {});
+  assert.equal((await welcomeState(page)).shown, false, 'Esc does not leave the welcome');
+  await page.close();
+  // on a phone it fits the screen, the ways on stacked
+  ({ page, errors } = await openDesk(PROD, { tour: true, w: 390, h: 844, touch: true }));
+  st = await welcomeState(page);
+  assert.equal(st.shown, true, 'a phone is not welcomed');
+  assert.ok(st.overflow <= 0, 'the welcome spills off the side of a phone');
+  const ways = await page.$$eval('.welcome-ways .btn', (b) => b.map((x) => x.getBoundingClientRect()).map((r) => ({ top: r.top, left: r.left, right: r.right })));
+  assert.ok(ways.length === 3 && ways[2].top > ways[1].top && ways[1].top > ways[0].top && ways.every((r) => r.left >= 0 && r.right <= 390), 'on a phone the ways on are not stacked on the screen');
+  assert.ok(!(await page.$eval('#welcome', (w) => w.textContent)).includes('Draft wording'), 'a draft label is on the published welcome');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('the desk: "Show me around" walks the room stop by stop, and gives way to the visitor', async (t) => {
+  if (skip(t)) return;
+  const stops = data.desk.tour.stops;
+  const { page, errors } = await openDesk(DEV + '?t=13', { tour: true });
+  const tourState = () => page.evaluate(() => ({
+    welcome: document.documentElement.classList.contains('welcoming'),
+    touring: document.body.classList.contains('touring'),
+    stop: document.body.dataset.stop || null,
+    open: document.body.dataset.open,
+    time: document.body.dataset.time,
+    line: document.querySelector('.tour-lines li:not([hidden])')?.firstChild.textContent.trim() || null,
+    dots: [...document.querySelectorAll('.tour-dots i')].findIndex((d) => d.classList.contains('on')),
+    next: document.querySelector('[data-tour="next"]').textContent,
+    back: document.querySelector('[data-tour="back"]').disabled,
+    dock: getComputedStyle(document.getElementById('dock')).pointerEvents,
+    lit: document.body.classList.contains('tour-lit'),
+    light: (() => { const d = getComputedStyle(document.getElementById('tour-dark')); return { x: parseFloat(d.getPropertyValue('--lx')), y: parseFloat(d.getPropertyValue('--ly')), w: parseFloat(d.getPropertyValue('--lw')) }; })(),
+    ready: document.querySelector('[data-tour="next"]').classList.contains('ready'),
+    saying: !!document.querySelector('.tour-said.saying'),
+    beside: document.querySelector('.tour-lines').classList.contains('beside'),
+    lineBox: (() => { const r = document.querySelector('.tour-lines li:not([hidden])')?.getBoundingClientRect(), c = document.querySelector('.tour-ctl').getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, ctl: c.top } : null; })(),
+  }));
+  const ready = () => page.waitForFunction(() => document.querySelector('[data-tour="next"]').classList.contains('ready'), { timeout: 4000 });
+  // a first visit: welcomed, not started; the guide starts from the welcome
+  let st = await tourState();
+  assert.equal(st.welcome, true, 'a first visit is not welcomed');
+  assert.equal(st.touring, false, 'the tour started without being asked for');
+  await page.click('[data-welcome="guide"]');
+  await page.waitForFunction(() => document.body.classList.contains('touring'), { timeout: 8000, polling: 'mutation' });
+  // the line comes in a word at a time, quickly; Next while it does shows the whole line, and stays
+  st = await tourState();
+  assert.ok(st.saying && !st.ready, 'the line does not come in a word at a time');
+  await page.click('[data-tour="next"]');
+  st = await tourState();
+  assert.ok(st.stop === stops[0].show && !st.saying && st.ready, 'Next while the line came in moved on, or did not show it all');
+  // each stop: the room dark but for a light on the thing, and the line in the dark beside it; Next glows once
+  // it is there. Where the stop opens something, nothing moves until Next (or a click on the lit thing): then
+  // the camera goes in, the dark lifts, and the line goes down over Back and Next
+  const opens = { room: '', whiteboard: 'whiteboard', monitor: 'monitor', notebook: 'notebook', bin: 'bin', then: 'photos', now: 'photos', outside: 'outside', drawers: '' };
+  const goesIn = ['whiteboard', 'monitor', 'notebook', 'bin', 'outside'];
+  for (let i = 0; i < stops.length; i++) {
+    const show = stops[i].show, where = 'stop ' + (i + 1) + ' (' + show + ')';
+    await page.waitForFunction(() => document.body.classList.contains('tour-lit') && parseFloat(getComputedStyle(document.getElementById('tour-dark')).getPropertyValue('--lw')) > 60, { timeout: 3000 }).catch(() => {}); // the light, settled
+    st = await tourState();
+    assert.equal(st.touring, true);
+    assert.equal(st.welcome, false, 'the welcome stayed up during the tour');
+    assert.equal(st.stop, show, 'stop ' + (i + 1) + ' shows the wrong thing');
+    assert.equal(st.lit, true, where + ': the room is not dark with a light on the thing');
+    assert.ok(st.light.w > 60 && st.light.x > 0 && st.light.x < 1440 && st.light.y > 0 && st.light.y < 900, where + ': the light is not on the screen: ' + JSON.stringify(st.light));
+    assert.equal(st.dots, i);
+    assert.equal(st.back, i === 0, 'Back is wrong at stop ' + (i + 1));
+    assert.equal(st.dock, 'none', 'the buttons along the bottom did not step aside');
+    await ready();
+    st = await tourState();
+    assert.equal(st.stop, show, where + ': moved on by itself');
+    assert.equal(st.line, stops[i].line, where + ': has the wrong line');
+    // in the dark, on the screen, clear of the bar at the top and of Back and Next
+    const b = st.lineBox;
+    assert.ok(st.beside && b.top >= 60 && b.bottom <= b.ctl && b.left >= 0 && b.right <= 1440, where + ': the line is not in the dark beside the light: ' + JSON.stringify(b));
+    if (goesIn.includes(show)) {
+      await sleep(1200);
+      st = await tourState();
+      assert.ok(st.lit && !st.open, where + ': went in by itself, before Next');
+      if (show === 'whiteboard') await page.mouse.click(st.light.x, st.light.y); // a click on the lit board: in, as Next does
+      else await page.click('[data-tour="next"]');
+      await page.waitForFunction((o) => document.body.dataset.open === o && !document.body.classList.contains('tour-lit'), { timeout: 6000 }, opens[show]).catch(() => {});
+      await sleep(800); // the line, down
+    } else await sleep(300);
+    st = await tourState();
+    assert.equal(st.open, opens[show], where + ' did not open what it is about');
+    assert.equal(st.lit, !goesIn.includes(show), where + (goesIn.includes(show) ? ': the dark did not lift once in' : ': the light went out'));
+    assert.equal(st.beside, !goesIn.includes(show), where + (goesIn.includes(show) ? ': once in, the line did not go down over Back and Next' : ': the line left the light'));
+    assert.equal(st.time, show === 'then' ? 'then' : 'now');
+    if (show === 'notebook' && stops[i].page) {
+      assert.equal(await page.$eval('[data-page-tab="' + stops[i].page + '"]', (e) => e.getAttribute('aria-selected')), 'true', 'the notebook did not open at the stop\'s page');
+    }
+    if (i === 0) { // no timer: it waits as long as they like
+      await sleep(2500);
+      assert.equal((await tourState()).stop, show, 'the tour moved on by itself');
+    }
+    if (show === 'whiteboard') { // the board's own hint moves up, clear of the line over Back and Next
+      const clear = await page.evaluate(() => { const h = document.querySelector('#surface .board-hint').getBoundingClientRect(), l = document.querySelector('.tour-lines').getBoundingClientRect(); return h.height > 0 && h.bottom <= l.top; });
+      assert.ok(clear, 'the whiteboard\'s hint is behind the tour\'s line');
+    }
+    if (show === 'whiteboard') { // a click inside what is open is part of the walk round
+      await page.click('#surface [data-item]');
+      await sleep(300);
+      assert.equal((await tourState()).touring, true, 'a click on the board ended the tour');
+    }
+    if (i === 3) { // Back, by key, and forward again
+      await page.keyboard.press('ArrowLeft'); await sleep(300);
+      assert.equal((await tourState()).stop, stops[2].show, 'the left arrow did not go back a stop');
+      await ready();
+      await page.keyboard.press('ArrowRight'); await sleep(300); // in
+      st = await tourState();
+      assert.ok(st.stop === stops[2].show && st.open === opens[stops[2].show], 'the right arrow did not take it in');
+      await page.keyboard.press('ArrowRight'); await sleep(300); // on
+      assert.equal((await tourState()).stop, stops[3].show);
+      await ready(); await page.keyboard.press('ArrowRight'); await sleep(1200); // and in again
+    }
+    if (i === stops.length - 1) assert.equal(st.next, data.desk.tour.done, 'the last stop does not say Done');
+    if (goesIn.includes(show) && (show === 'whiteboard' || show === 'bin')) {
+      // out of what is open, on to the next stop, in two beats: the camera comes out with the room lit, then
+      // the dark and the light; Next during the first beat goes straight to the second, and no further
+      const beats = await page.evaluate((twice) => new Promise((done) => {
+        const t0 = performance.now(), body = document.body, seen = { out: body.classList.contains('tour-out') };
+        new MutationObserver((_, ob) => {
+          if (body.classList.contains('tour-out') && !body.classList.contains('tour-lit')) seen.out = true;
+          if (body.classList.contains('tour-lit')) { ob.disconnect(); done({ ...seen, lit: Math.round(performance.now() - t0), stop: body.dataset.stop }); }
+        }).observe(body, { attributes: true, attributeFilter: ['class'] });
+        const next = document.querySelector('[data-tour="next"]');
+        next.click();
+        if (twice) requestAnimationFrame(() => next.click());
+      }), show === 'bin');
+      assert.ok(beats.out, where + ': on the way out, the room went dark before the camera was out');
+      assert.equal(beats.stop, stops[i + 1].show, where + ': Next during the camera coming out went past the next stop');
+      if (show === 'bin') assert.ok(beats.lit < 300, where + ': Next while the camera came out did not bring the light on at once: ' + beats.lit + ' ms');
+      else assert.ok(beats.lit >= 600, where + ': the light came on before the camera was out: ' + beats.lit + ' ms');
+    } else if (i % 2) await page.keyboard.press('ArrowRight'); else await page.click('[data-tour="next"]');
+  }
+  await sleep(500);
+  st = await tourState();
+  assert.equal(st.touring, false, 'Done did not end the tour');
+  assert.equal(st.open, '', 'after the tour, something is still open');
+  assert.equal(st.lit, false, 'after the tour, the room is still dark');
+  assert.notEqual(st.dock, 'none', 'the buttons along the bottom did not come back');
+  // the hint line keeps a way back to it; Esc, the ×, and a click in the room each end it, leaving you where you are
+  for (const how of ['escape', 'leave', 'room']) {
+    await page.click('#desk-hero [data-tour="go"]');
+    await sleep(400);
+    assert.equal((await tourState()).touring, true, 'the hint line does not start the tour again');
+    await ready(); await page.click('[data-tour="next"]'); // on to the whiteboard
+    await ready(); await page.click('[data-tour="next"]'); // and in
+    await page.waitForFunction(() => document.body.dataset.open === 'whiteboard', { timeout: 6000 });
+    if (how === 'escape') await page.keyboard.press('Escape');
+    else if (how === 'leave') await page.click('[data-tour="leave"]');
+    else await page.mouse.click(1440 * 0.97, 900 * 0.5);
+    await sleep(400);
+    st = await tourState();
+    assert.equal(st.touring, false, 'the tour did not give way to ' + how);
+    if (how === 'leave') assert.equal(st.open, 'whiteboard', 'leaving the tour should leave the board where it is');
+    if (st.open) { await page.keyboard.press('Escape'); await sleep(300); }
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+  // nothing is remembered: the next visit is welcomed again
+  const again = await openDesk(DEV, { tour: true });
+  assert.equal(await again.page.evaluate(() => document.documentElement.classList.contains('welcoming')), true, 'the next visit after the tour is not welcomed');
+  await again.page.close();
+});
+
+test('the desk: the tour on a phone stays on the screen and clear of what it shows', async (t) => {
+  if (skip(t)) return;
+  const { page, errors } = await openDesk(PROD, { tour: true, w: 390, h: 844, touch: true });
+  await page.click('[data-welcome="guide"]');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('welcoming') && document.body.classList.contains('touring'), { timeout: 8000 });
+  for (let i = 0; i < data.desk.tour.stops.length; i++) {
+    await page.waitForFunction(() => document.querySelector('[data-tour="next"]').classList.contains('ready'), { timeout: 4000 });
+    // in the dark, the line is on the screen and clear of Back and Next
+    const line = await page.evaluate(() => { const r = document.querySelector('.tour-lines li:not([hidden])').getBoundingClientRect(), c = document.querySelector('.tour-ctl').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 50 && r.bottom <= c.top; });
+    assert.ok(line, 'the line is off the screen, or over Back and Next, at stop ' + (i + 1));
+    if (['whiteboard', 'monitor', 'notebook', 'bin', 'outside'].includes(data.desk.tour.stops[i].show)) { await page.click('[data-tour="next"]'); await sleep(1500); } // in
+    const st = await page.evaluate(() => {
+      const box = document.getElementById('tour').getBoundingClientRect(), d = document.querySelector('#screen:not([hidden]) .display');
+      return { overflow: document.documentElement.scrollWidth - innerWidth, inside: box.left >= 0 && box.right <= innerWidth + 0.5, display: d ? d.getBoundingClientRect().bottom : 0, top: document.querySelector('.tour-lines li:not([hidden])').getBoundingClientRect().top, draft: document.getElementById('tour').textContent.includes('Draft wording') };
+    });
+    assert.ok(st.overflow <= 0 && st.inside, 'the tour spills off the side of a phone at stop ' + (i + 1));
+    assert.ok(!st.display || st.display <= st.top, 'the monitor runs under the tour\'s line at stop ' + (i + 1));
+    assert.equal(st.draft, false, 'a draft label is on the published tour');
+    await page.click('[data-tour="next"]');
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+  // with less motion asked for, the line is all there at once, and the dark and the light stay
+  const calm = await openDesk(DEV, { tour: true, reduced: true });
+  await calm.page.click('[data-welcome="guide"]');
+  await calm.page.waitForFunction(() => document.body.classList.contains('touring'), { timeout: 8000 });
+  assert.equal(await calm.page.evaluate(() => [document.body.classList.contains('tour-lit'), !!document.querySelector('.tour-said.saying'), document.querySelector('.tour-lines li:not([hidden])').firstChild.textContent.trim()].join('|')), ['true', 'false', data.desk.tour.stops[0].line].join('|'), 'with reduced motion the line still comes in word by word, or the room is not dark');
+  assert.equal(await calm.page.evaluate(() => { const n = document.querySelector('[data-tour="next"]'); return [n.classList.contains('ready'), n.getAnimations().filter((a) => a.animationName).length].join(); }), 'true,0', 'with reduced motion Next still pulses');
+  // and between stops nothing slides: in, out and on, the light is on the next thing at once
+  await calm.page.click('[data-tour="next"]'); await sleep(300); // the whiteboard, lit
+  await calm.page.click('[data-tour="next"]'); await sleep(600); // in
+  await calm.page.click('[data-tour="next"]'); await sleep(100); // out, and on to the monitor
+  assert.equal(await calm.page.evaluate(() => [document.body.dataset.stop, document.body.classList.contains('tour-out'), document.body.classList.contains('tour-lit')].join()), 'monitor,false,true', 'with reduced motion the way out of the board is still in two beats');
+  await calm.page.close();
+});
+
+test('the desk: the × of what is open sits beside "CV →", never on it', async (t) => {
+  if (skip(t)) return;
+  const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  for (const [w, h, touch] of [[1440, 900, false], [390, 844, true]]) {
+    for (const id of ['whiteboard', 'notebook', 'bin']) {
+      const { page, errors } = await openDesk(DEV + '?open=' + id, { w, h, touch });
+      await page.waitForFunction(() => document.querySelector('#surface.open'), { timeout: 8000 });
+      const [x, cv] = await page.evaluate(() => [document.querySelector('#surface .close'), document.querySelector('#bar .cv-link')].map((e) => e.getBoundingClientRect().toJSON()));
+      assert.ok(x.width && cv.width && !overlap(x, cv) && x.top >= 0 && x.right <= w, id + ' at ' + w + ' px: the × is on "CV →": ' + JSON.stringify({ x, cv }));
+      assert.ok(Math.abs((x.top + x.bottom) / 2 - (cv.top + cv.bottom) / 2) < 6, id + ' at ' + w + ' px: the × is not in line with "CV →"');
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  }
+  // closed again, "CV →" is back at the right end of the bar
+  const { page } = await openDesk(DEV + '?open=whiteboard');
+  await page.waitForFunction(() => document.querySelector('#surface.open'), { timeout: 8000 });
+  await page.click('#surface .close');
+  await sleep(500);
+  assert.equal(await page.$eval('#bar .cv-link', (e) => Math.round(innerWidth - e.getBoundingClientRect().right) <= 41), true, '"CV →" did not go back to the end of the bar');
+  await page.close();
+  // on a phone the monitor fills the screen: its tabs and its way back fit on one row
+  const phone = await openDesk(DEV + '?open=monitor', { w: 390, h: 844, touch: true });
+  await phone.page.waitForFunction(() => document.querySelector('#screen.open'), { timeout: 8000 });
+  const row = await phone.page.evaluate(() => { const b = document.getElementById('screen-back').getBoundingClientRect(), tabs = [...document.querySelectorAll('.btab:not([hidden])')].map((e) => e.getBoundingClientRect()); return { h: b.height, right: b.right, sameRow: tabs.every((r) => Math.abs(r.top - tabs[0].top) < 2), label: document.querySelector('#screen-back .back-words').textContent.trim() }; });
+  assert.ok(row.h <= 44 && row.right <= 390 && row.sameRow, 'on a phone the monitor\'s tabs and way back do not fit on one row: ' + JSON.stringify(row));
+  assert.equal(row.label, data.desk.monitor.back, 'the monitor\'s way back lost its name');
+  await phone.page.close();
+});
+
 test('the desk: published, on a phone, and without 3D', async (t) => {
   if (skip(t)) return;
   let { page, errors } = await openDesk(PROD + '?open=monitor&work=wheels');
@@ -1334,6 +1653,7 @@ test('where 3D cannot run, the room is there as a still picture', async (t) => {
   // with 3D, the picture is shown while the room loads (held back here), then the room fades in over it and it goes
   {
     const p = await browser.newPage();
+    await p.evaluateOnNewDocument(() => { window.__noWelcome = true; }); // straight to the room, as every test not about the welcome
     await p.setViewport({ width: 1440, height: 900 });
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
