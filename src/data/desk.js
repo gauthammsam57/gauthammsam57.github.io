@@ -248,11 +248,12 @@ export const desk = {
     note: 'More sheets to come.',
   },
 
-  // Just a note on the monitor. Proverbs is written on it, small. Deuteronomy is a link only.
+  // Just a note on the monitor. Proverbs is written on it, small, and links to the chapter. Deuteronomy is a link only.
   note: {
     verse: {
       ref: 'Proverbs 3:5–6',
       version: 'NIV',
+      href: 'https://www.biblegateway.com/passage/?search=Proverbs%203&version=NIV#:~:text=5%C2%A0,%5Ba%5D',
       // The text as Gautham gave it (15 Nov 2026). The translation is named beside it,
       // which its publisher asks for.
       lines: [
@@ -262,7 +263,7 @@ export const desk = {
         'and he will make your paths straight.',
       ],
     },
-    link: { ref: 'Deuteronomy 28:10', href: 'https://biblehub.com/deuteronomy/28-10.htm' },
+    link: { ref: 'Deuteronomy 28:10', href: 'https://www.biblegateway.com/passage/?search=Deuteronomy%2028&version=NIV#:~:text=10%C2%A0Then%20all%20the%20peoples%20on%20earth%20will%20see%20that%20you%20are%20called%20by%20the%20name%20of%20the%20Lord%2C%20and%20they%20will%20fear%20you.' },
   },
 
   time: {

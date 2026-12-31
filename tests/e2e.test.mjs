@@ -409,6 +409,57 @@ test('the desk: the monitor is a browser with two tabs that stay on the same rob
   await page.close();
 });
 
+test('the desk: the red dot on the monitor closes it, as Back does, and is big enough for a finger on a phone', async (t) => {
+  if (skip(t)) return;
+  const { page, errors } = await openDesk(DEV);
+  await page.click('#dock button[data-open="monitor"]');
+  await shown(page, '#screen');
+  await page.waitForFunction(() => document.querySelector('#screen .display').style.transform.startsWith('translate('), { timeout: 10000 });
+  // the red dot is a real button with the same words as Back; yellow and green are only drawn
+  const red = await page.$eval('#screen-close', (b) => ({ tag: b.tagName, label: b.getAttribute('aria-label') }));
+  assert.deepEqual(red, { tag: 'BUTTON', label: data.desk.monitor.back });
+  assert.deepEqual(await page.$$eval('.dots i', (d) => d.map((x) => x.getAttribute('aria-hidden'))), ['true', 'true']);
+  // a × shows on it under the pointer, as on a Mac
+  const glyph = () => page.$eval('#screen-close', (b) => getComputedStyle(b, '::after').opacity);
+  assert.equal(await glyph(), '0');
+  await page.hover('#screen-close');
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('screen-close'), '::after').opacity === '1', { timeout: 2000 });
+  // a click a little off the dot still closes it, but a click on the yellow does not
+  const near = await page.$eval('#screen-close', (b) => { const r = b.getBoundingClientRect(), y = document.querySelector('.dots i').getBoundingClientRect();
+    return { off: document.elementFromPoint(r.left - 5, r.top + r.height / 2)?.id, yellow: document.elementFromPoint(y.left + y.width / 2, y.top + y.height / 2)?.id }; });
+  assert.equal(near.off, 'screen-close', 'the red dot is too small a place to click');
+  assert.notEqual(near.yellow, 'screen-close', 'a click on the yellow dot would close the monitor');
+  await page.click('#screen-close');
+  await page.waitForFunction(() => document.getElementById('screen').hidden, { timeout: 8000 });
+  assert.equal((await deskState(page)).open, '');
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  // a phone: the red dot alone, a finger's width to tap, and the tabs on one row with Back as its arrow
+  const phone = await openDesk(DEV, { w: 390, h: 844, touch: true });
+  await phone.page.click('#dock button[data-open="monitor"]');
+  await shown(phone.page, '#screen');
+  const p = await phone.page.$eval('#screen-close', (b) => {
+    const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, top = document.querySelector('.screen-top');
+    const hit = (dx, dy) => document.elementFromPoint(cx + dx, cy + dy)?.id === 'screen-close';
+    const tab = document.querySelector('.btab').getBoundingClientRect(), tabY = tab.top + tab.height / 2;
+    return { reach: [hit(-Math.min(20, cx - 1), 0), hit(r.right + 6 - cx, 0), hit(0, 20), hit(0, -Math.min(20, cy - 1))],
+      tabEdge: [0.5, 1.5, 3].map((d) => document.elementFromPoint(tab.left + d, tabY)?.id || 'tab'), dots: [...document.querySelectorAll('.dots i')].map((d) => getComputedStyle(d).display),
+      fits: top.scrollWidth <= top.clientWidth + 1, back: document.getElementById('screen-back').getBoundingClientRect().height,
+      backName: document.getElementById('screen-back').textContent.trim(), cx, cy };
+  });
+  assert.deepEqual(p.reach, [true, true, true, true], 'the red dot is smaller than a finger on a phone');
+  assert.deepEqual(p.tabEdge, ['tab', 'tab', 'tab'], 'a tap on the edge of the first tab closes the monitor');
+  assert.deepEqual(p.dots, ['none', 'none']);
+  assert.ok(p.fits, 'the tabs and Back do not fit on one row on a phone');
+  assert.ok(p.back < 44, `Back is squeezed onto several lines on a phone (${p.back}px tall)`);
+  assert.ok(p.backName.includes(data.desk.monitor.back), 'Back lost its words for screen readers on a phone');
+  await phone.page.touchscreen.tap(p.cx - 16, p.cy);
+  await phone.page.waitForFunction(() => document.getElementById('screen').hidden, { timeout: 8000 });
+  assert.deepEqual(phone.errors, []);
+  await phone.page.close();
+});
+
 test('the desk: the Live map tab shows the robot in the room, large, and only when picked', async (t) => {
   if (skip(t)) return;
   let { page, errors } = await openDesk(DEV);
@@ -653,7 +704,20 @@ test('the desk: things in the room can be clicked', async (t) => {
     const label = await page.$eval('#tip', (e) => (e.hidden ? '' : e.textContent));
     if (label && !found[label]) found[label] = [1440 * fx, 900 * fy];
   }
-  for (const want of ['The second monitor', 'Sit down', 'The whiteboard', 'The notebook', 'The bin', '2020', data.desk.note.link.ref + ' ↗']) assert.ok(found[want], '"' + want + '" cannot be found with the pointer');
+  // the note's last line, the Deuteronomy link, is too small for the sweep above: look for it closely, around
+  // where it is on the screen; the Proverbs lines above it are their own link, to the chapter
+  const link = data.desk.note.link.ref + ' ↗';
+  for (let y = 520; y <= 580 && !found[link]; y += 4) for (let x = 770; x <= 880 && !found[link]; x += 6) {
+    await page.mouse.move(x, y);
+    await sleep(30);
+    if (await page.$eval('#tip', (e) => !e.hidden && e.textContent) === link) found[link] = [x, y];
+  }
+  if (found[link]) {
+    await page.mouse.move(found[link][0], found[link][1] - 35);
+    await sleep(60);
+    assert.equal(await page.$eval('#tip', (e) => (e.hidden ? '' : e.textContent)), data.desk.note.verse.ref + ' ↗', 'the Proverbs lines on the note are not their own link');
+  }
+  for (const want of ['The second monitor', 'Sit down', 'The whiteboard', 'The notebook', 'The bin', '2020', link]) assert.ok(found[want], '"' + want + '" cannot be found with the pointer');
   // the lamp is on to begin with; a click switches it off, another switches it back on
   assert.ok(found['The lamp'], 'the lamp cannot be found with the pointer');
   await page.mouse.click(found['The lamp'][0], found['The lamp'][1]);
@@ -1341,7 +1405,7 @@ test('the desk: the × of what is open sits beside "CV →", never on it', async
   // on a phone the monitor fills the screen: its tabs and its way back fit on one row
   const phone = await openDesk(DEV + '?open=monitor', { w: 390, h: 844, touch: true });
   await phone.page.waitForFunction(() => document.querySelector('#screen.open'), { timeout: 8000 });
-  const row = await phone.page.evaluate(() => { const b = document.getElementById('screen-back').getBoundingClientRect(), tabs = [...document.querySelectorAll('.btab:not([hidden])')].map((e) => e.getBoundingClientRect()); return { h: b.height, right: b.right, sameRow: tabs.every((r) => Math.abs(r.top - tabs[0].top) < 2), label: document.getElementById('screen-back').getAttribute('aria-label') }; });
+  const row = await phone.page.evaluate(() => { const b = document.getElementById('screen-back').getBoundingClientRect(), tabs = [...document.querySelectorAll('.btab:not([hidden])')].map((e) => e.getBoundingClientRect()); return { h: b.height, right: b.right, sameRow: tabs.every((r) => Math.abs(r.top - tabs[0].top) < 2), label: document.querySelector('#screen-back .back-words').textContent.trim() }; });
   assert.ok(row.h <= 44 && row.right <= 390 && row.sameRow, 'on a phone the monitor\'s tabs and way back do not fit on one row: ' + JSON.stringify(row));
   assert.equal(row.label, data.desk.monitor.back, 'the monitor\'s way back lost its name');
   await phone.page.close();
@@ -1368,10 +1432,14 @@ test('the desk: published, on a phone, and without 3D', async (t) => {
   ({ page, errors } = await openDesk(DEV, { setup: noWebgl, abort: /\/still\// }));
   assert.equal(await page.evaluate(() => document.body.classList.contains('no-room')), true);
   assert.equal(await page.$eval('.btab[data-tab="map"]', (b) => b.hidden), true, 'the Live map tab is offered with no robot to show');
-  // without the room, and without its picture, the note is still there, as text, with its link
-  const note = await page.$eval('#note-plain', (e) => ({ shown: getComputedStyle(e).display !== 'none', text: e.innerText, href: e.querySelector('a').href }));
+  // without the room, and without its picture, the note is still there, as text, with its two links:
+  // the Proverbs reference, and Deuteronomy 28:10 below it
+  const note = await page.$eval('#note-plain', (e) => ({ shown: getComputedStyle(e).display !== 'none', text: e.innerText,
+    verse: e.querySelector('.verse cite a')?.href, link: e.querySelector('a.verse-link')?.href, links: e.querySelectorAll('a').length }));
   assert.ok(note.shown && note.text.includes(data.desk.note.verse.lines[0]));
-  assert.equal(note.href, data.desk.note.link.href);
+  assert.equal(note.verse, data.desk.note.verse.href);
+  assert.equal(note.link, data.desk.note.link.href);
+  assert.equal(note.links, 2);
   await page.click('#dock button[data-open="bin"]');
   await shown(page, '#surface');
   assert.ok((await page.$eval('.paper h3', (h) => h.textContent)).includes(data.desk.bin.sheets[0].title));

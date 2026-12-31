@@ -209,12 +209,34 @@ body.flat-screen .display::after { display: none; }
 /* a browser: a row of tabs, an address bar, and the page */
 .screen-top { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px 0; background: #0d131b; }
 .dots { display: flex; gap: 6px; align-self: center; margin-right: 10px; }
-.dots i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+.dots i, #screen-close { width: 11px; height: 11px; border-radius: 50%; }
 .dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+/* the red one closes the monitor, as on a Mac: a × shows on it under the pointer. Yellow and green are only drawn */
+#screen-close { position: relative; display: grid; place-items: center; padding: 0; border: 0; background: #ff5f57; color: #6e0f0a; cursor: pointer; }
+#screen-close::before { content: ''; position: absolute; inset: -8px -3px -8px -8px; } /* a bigger place to click, not reaching the yellow */
+#screen-close::after { content: '×'; font: 700 11px/1 var(--sans); opacity: 0; }
+#screen-close:hover::after, #screen-close:focus-visible::after { opacity: 1; }
+#screen-close:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .btab { border: 0; background: transparent; color: var(--muted); font: 600 14px var(--sans); padding: 8px 18px 9px; border-radius: 9px 9px 0 0; cursor: pointer; }
 .btab:hover { color: var(--text); }
 .btab[aria-selected='true'] { background: #080c12; color: var(--text); box-shadow: inset 0 2px 0 var(--amber); }
 .screen-top .btn { margin: 0 0 6px auto; padding: 5px 14px; font-size: 14px; }
+/* a phone: the red dot alone, big enough for a finger, and Back as only its arrow, so the tabs fit on one row */
+@media (max-width: 620px) {
+  .dots i { display: none; }
+  .dots { margin-right: 4px; }
+  #screen-close { width: 14px; height: 14px; }
+  #screen-close::before { inset: -15px -8px -15px -15px; } /* to the right only up to the first tab, 10px away */
+  #screen-close::after { font-size: 13px; }
+  .screen-top .btn { padding: 5px 12px; }
+  .btab { padding: 8px 9px 9px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .back-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  .screen-top { gap: 3px; padding: 8px 8px 0; }
+  #screen-close::before { right: -5px; } /* the first tab is 7px away here */
+  .btab { padding: 8px 6px 9px; font-size: 13px; }
+}
 .address { display: flex; align-items: center; gap: 14px; padding: 7px 14px; background: #080c12; border-bottom: 1px solid var(--line); }
 .screen-path { margin: 0; font: 13px var(--mono); color: var(--text); background: #0d131b; border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; min-width: 240px; }
 .screen-path b { color: var(--muted); font-weight: 400; }
@@ -384,12 +406,4 @@ body.room-ready .welcome-loading, body.no-room .welcome-loading { opacity: 0; }
 @media (max-width: 560px) {
   .welcome-ways { flex-direction: column; align-items: stretch; width: min(340px, 100%); }
   .welcome-ways .btn { justify-content: center; }
-}
-
-/* a phone: the monitor's tabs and the way back fit on one row; the way back is the arrow alone */
-@media (max-width: 560px) {
-  .screen-top .dots { display: none; }
-  .btab { padding: 8px 12px 9px; }
-  #screen-back { padding: 5px 14px; font-size: 18px; }
-  #screen-back .long { display: none; }
 }

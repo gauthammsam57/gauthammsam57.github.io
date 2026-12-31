@@ -151,7 +151,8 @@ test('the desk: every object opens as itself, and its words are there', () => {
   const n = data.desk.note;
   for (const l of n.verse.lines) assert.ok(t.includes(l), 'a line of the verse is missing');
   assert.ok(t.includes(n.verse.ref + ' · ' + n.verse.version));
-  assert.ok(d.note.includes('href="' + n.link.href + '"') && t.includes(n.link.ref));
+  assert.ok(d.note.includes('href="' + n.verse.href.replaceAll('&', '&amp;') + '"'), 'the verse on the note does not link to its chapter');
+  assert.ok(d.note.includes('href="' + n.link.href.replaceAll('&', '&amp;') + '"') && t.includes(n.link.ref)); // an & in the address is written &amp; in HTML
   assert.ok(!/fear you/i.test(t), 'the text of Deuteronomy 28:10 is on the page; it should be a link only');
   assert.ok(!text(d.hero).includes(data.desk.time.line), 'the line about what changed is the headline again');
   assert.ok(text(d.captions).includes(data.desk.time.line));
